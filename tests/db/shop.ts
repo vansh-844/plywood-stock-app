@@ -43,7 +43,7 @@ export async function openShop() {
   const ply = await product({ name: "BWP ply 18 mm", unit: "sqft", dimUnit: "ft", word: "sheet", rate: 11000, hsn: "4412", sizes: [{ length: 8, width: 4, opening: 40, lowLevel: 10 }, { length: 7, width: 4, opening: 5 }] });
   const hinge = await product({ name: "SS hinge", rate: 4500, opening: 100, hsn: "8302" });
   const ramesh = (await o("saveCustomer", { name: "Ramesh", phone: "9810000012", creditLimit: 5000000, address: "Sector 14" })).id;
-  const haryana = (await o("saveCustomer", { name: "Gurgaon Interiors", phone: "9810000013", creditLimit: 5000000, gstin: "06AAPFU0939F1ZZ", address: "Gurgaon" }).catch(() => o("saveCustomer", { name: "Gurgaon Interiors", phone: "9810000013", creditLimit: 5000000, stateCode: "06", address: "Gurgaon" }))).id;
+  const haryana = (await o("saveCustomer", { name: "Gurgaon Interiors", phone: "9810000013", creditLimit: 5000000, stateCode: "06", address: "Gurgaon" })).id;
 
   return {
     businessId, owner: o, worker: as(await load(workerId)), workerId, as, load, db, product, ply, hinge, ramesh, haryana,

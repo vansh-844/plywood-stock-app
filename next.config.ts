@@ -1,17 +1,23 @@
 import type { NextConfig } from "next";
 
+const security = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" }, // the print button loads our own PDF in a hidden frame
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  // Cache Components keeps old pages alive in the background. A shop must never see an old balance
+  // or a bill that was already saved, so every page is read fresh from the database.
+  cacheComponents: false,
+  output: "standalone",
+  poweredByHeader: false,
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/api/files/**": ["./assets/fonts/*.ttf"] },
+  headers: async () => [{ source: "/:path*", headers: security }],
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 
 export default nextConfig;
