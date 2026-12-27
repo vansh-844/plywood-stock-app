@@ -3,6 +3,7 @@
  *   npm run owner -- create --shop "My Ply Shop" --state 07 --name "Owner" --phone 98XXXXXXXX
  *   npm run owner -- password --phone 98XXXXXXXX
  * Asks for the password and PIN, so they never land in the shell history.
+ * `ops/cloud.sh owner` runs this in the cloud, where nobody can type: OWNER_INPUT then holds the seven answers, one per line.
  */
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -15,17 +16,20 @@ import { hashSecret } from "@/server/secrets";
 import { createBusiness } from "@/server/setup";
 
 async function main() {
-  const { values: v, positionals: [what] } = parseArgs({ allowPositionals: true, options: { shop: { type: "string" }, state: { type: "string" }, name: { type: "string" }, phone: { type: "string" } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { shop: { type: "string" }, state: { type: "string" }, name: { type: "string" }, phone: { type: "string" } } });
+  const given = process.env.OWNER_INPUT?.split("\n");
+  const what = given ? given[0] : positionals[0];
+  const v = given ? { shop: given[1], state: given[2], name: given[3], phone: given[4] } : values;
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Set DATABASE_ADMIN_URL");
   const phone = f.phone.parse(v.phone ?? "");
   if (!phone) throw new Error("--phone is needed");
   if (what !== "create" && what !== "password") throw new Error("Use create or password");
   if (what === "create" && (!v.shop || !v.name || !STATES[v.state ?? ""])) throw new Error("--shop, --name and --state (two digits, like 07) are needed");
 
-  const ask = readline.createInterface({ input: process.stdin, output: process.stderr });
-  const password = f.password.parse(await ask.question("New password, at least 8 letters or digits: "));
-  const pin = what === "create" ? f.pin.parse(await ask.question("PIN, 4 to 6 digits: ")) : "";
-  ask.close();
+  const ask = given ? null : readline.createInterface({ input: process.stdin, output: process.stderr });
+  const password = f.password.parse(given ? given[5] : await ask!.question("New password, at least 8 letters or digits: "));
+  const pin = what === "create" ? f.pin.parse(given ? given[6] : await ask!.question("PIN, 4 to 6 digits: ")) : "";
+  ask?.close();
 
   const db = new pg.Client(pgConfig(process.env.DATABASE_ADMIN_URL));
   await db.connect();

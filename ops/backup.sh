@@ -12,7 +12,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 pg_dump "$DATABASE_ADMIN_URL" --format=custom --schema=public --no-owner --file="$tmp/shop.dump"
 # A cut-off file fails here. The bills table must be in it
-pg_restore --list "$tmp/shop.dump" | grep -q "TABLE DATA public bills "
+contents="$(pg_restore --list "$tmp/shop.dump")"
+grep -q "TABLE DATA public bills " <<< "$contents"
 
 case "$BACKUP_TO" in
   gs://*) gcloud storage cp --no-user-output-enabled "$tmp/shop.dump" "$BACKUP_TO/$name" ;;

@@ -1,0 +1,11 @@
+# Builds both images on Google's computers, so no Docker is needed here. Started by `ops/cloud.sh release`
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, --target, app, -t, "$_REPO/app:$_VERSION", .]
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, --target, tools, -t, "$_REPO/tools:$_VERSION", .]
+images: ["$_REPO/app:$_VERSION", "$_REPO/tools:$_VERSION"]
+timeout: 1800s
+options: { logging: CLOUD_LOGGING_ONLY }

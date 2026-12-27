@@ -1,94 +1,71 @@
 # Going live
 
-**Not done yet.** Nothing here has been run on a real account. It costs money every month (see step 0), so the owner of the business decides when. Tested so far: the app's image was built and run, and the backup scripts were run against a local PostgreSQL 16. Not tested: the `tools` image (its package servers were blocked where it was written), every Google Cloud and Supabase command below, and the certificate check against Supabase.
+**Not done yet.** Nothing here has been run on a real account. It costs money every month, so the owner of this repository decides when.
 
-The plan: the app on Google Cloud Run and the database on Supabase, both in Mumbai. A copy of the database goes to Google Cloud Storage every hour.
+- Tested: the app's image was built and run. The backup scripts, the migration and `npm run owner` were run on a local PostgreSQL 16, also with an admin account that is not a superuser, as on Supabase. `ops/cloud.sh` was run against a stand-in for `gcloud`, so its order and inputs are checked, but not Google's answers.
+- Not tested: the `tools` image (its package servers were blocked where it was written), any real Google Cloud or Supabase step, the certificate check against Supabase, and macOS's own bash 3.2.
 
-## 0. Accounts and cost
+The plan: the app on Google Cloud Run and the database on Supabase, both in Mumbai. A copy of the database goes to Google Cloud Storage every hour. `ops/cloud.sh` does all the Google part. It needs only `gcloud` and `git`: no Docker and no Node, because the images are built and the database is changed on Google's side. It never changes the computer's own `gcloud` settings.
 
-- Supabase, Pro plan. The free plan pauses a project that is not used and has no daily backups.
-- Google Cloud with billing on. Look up today's prices first, and set a budget alert.
+## 0. Accounts
 
-## 1. Database
+- **Google Cloud:** a personal project with billing on, and a budget alert. The script refuses a project that belongs to an organization, so the shop's data cannot land in an employer's account by mistake.
+- **Supabase:** a project in **Mumbai (ap-south-1)**. The free plan is enough to try it out. Free projects pause after a week without use and have no daily backups, so **move to the Pro plan before the first real bill**.
 
-1. New Supabase project, region **Mumbai (ap-south-1)**, PostgreSQL 17.
-2. Turn the **Data API off** (Data API page, "Enable Data API"). The app does not use it. The migration also takes away its rights.
-3. Database settings: download the root certificate. Its text goes in `DATABASE_CA`.
-4. From **Connect**, copy the two *shared pooler* addresses. The direct address only works over IPv6, which Cloud Run may not have.
+In the Supabase project:
 
-| Setting | Address | User |
-|---|---|---|
-| `DATABASE_URL` (the app) | transaction mode, port 6543 | `shop_app.PROJECTREF`, with a new long password you make up |
-| `DATABASE_ADMIN_URL` (migrations, backup) | session mode, port 5432 | `postgres.PROJECTREF` |
+1. Turn the **Data API off** (Data API page, "Enable Data API"). The app does not use it. The migration also takes away its rights.
+2. Database settings: download the root certificate.
+3. **Connect**: copy the *Session pooler* address, with `[YOUR-PASSWORD]` left in it. That text is not secret. The direct address only works over IPv6, which Cloud Run may not have.
 
-Leave `sslmode` out of both. The app then always encrypts and checks the certificate.
+## 1. The commands
 
-5. On your computer, with those three set: `npm run db:migrate`. It creates the tables and the `shop_app` login.
-6. Open the shop: `npm run owner -- create --shop "Shop name" --state 07 --name "Owner" --phone 98XXXXXXXX`. It asks for the password and PIN.
-
-## 2. Google Cloud
+Run from this folder. The first two values are the same every time.
 
 ```
-gcloud config set project PROJECT
-gcloud services enable run.googleapis.com cloudscheduler.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com
-gcloud artifacts repositories create shop --repository-format=docker --location=asia-south1
-# Secrets: type or paste each value, so it is not kept in the shell history
-for s in DATABASE_URL DATABASE_ADMIN_URL DATABASE_CA; do gcloud secrets create $s --data-file=-; done
-gcloud iam service-accounts create shop-app
-gcloud iam service-accounts create shop-tools
+export PROJECT=the-project-id ACCOUNT=the-google-account
+gcloud auth login $ACCOUNT
 ```
 
-Give `shop-app` *Secret Manager Secret Accessor* on `DATABASE_URL` and `DATABASE_CA` only. Give `shop-tools` the same on `DATABASE_ADMIN_URL` and `DATABASE_CA`. The app must never hold the admin address.
+| | Command | Who | What it does |
+|---|---|---|---|
+| 1 | `./ops/cloud.sh setup` | anyone, or an agent | Checks the project. Services, accounts, rights, image store, backup bucket |
+| 2 | `./ops/cloud.sh secrets "SESSION POOLER ADDRESS" path/to/certificate.crt` | **a person, in their own terminal** | Asks for the database password, hidden, and stores the addresses in Secret Manager |
+| 3 | `./ops/cloud.sh release` | anyone, or an agent | Builds, updates the tables, puts the app online, makes the first backup, checks the books, sets both timers. Prints the address |
+| 4 | `./ops/cloud.sh owner` | **a person, in their own terminal** | Opens the shop. Asks for its name, the owner's phone, password and PIN |
+| 5 | `./ops/cloud.sh alerts` | anyone, or an agent | Emails `ACCOUNT` when a backup or book check fails, or the app does not open |
 
-Build both images (Cloud Build or a local Docker), then:
+Each can be run again safely.
 
-```
-R=asia-south1-docker.pkg.dev/PROJECT/shop
-docker build --target app   -t $R/app:$(git rev-parse --short HEAD) .   && docker push $R/app:$(git rev-parse --short HEAD)
-docker build --target tools -t $R/tools:$(git rev-parse --short HEAD) . && docker push $R/tools:$(git rev-parse --short HEAD)
+**Passwords.** Never in a chat, a command or a file. Steps 2 and 4 refuse to run without a person at the keyboard. An agent must not ask for the values, nor read the secrets back. The app's own database login gets a random password that nobody sees. What is typed in step 4 is kept as a secret only until the job has read it.
 
-gcloud run deploy shop-app --image $R/app:VERSION --region asia-south1 --service-account shop-app@PROJECT.iam.gserviceaccount.com \
-  --set-secrets DATABASE_URL=DATABASE_URL:latest,DATABASE_CA=DATABASE_CA:latest --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi
-```
+**Who can read what.** `shop-app` (the app) can read `DATABASE_URL` and the certificate, never the admin address. `shop-tools` (the jobs) can also read the admin address, and can add backups. Nobody can delete a backup in its first 7 days, and each goes by itself after 90.
 
-`--min-instances 0` is cheapest, but the first page after a quiet time takes a few seconds. `1` avoids that and costs more.
-
-## 3. Backup, every hour
-
-1. A bucket in Mumbai: uniform access, no public access, delete files after 90 days (a lifecycle rule), and a retention rule of 7 days so nobody can delete the newest ones. Give `shop-tools` *Storage Object Creator* on it.
-2. The job, and its timer (`shop-tools` also needs *Cloud Run Invoker* on the job):
-
-```
-gcloud run jobs deploy shop-backup --image $R/tools:VERSION --region asia-south1 --service-account shop-tools@PROJECT.iam.gserviceaccount.com \
-  --set-secrets DATABASE_ADMIN_URL=DATABASE_ADMIN_URL:latest,DATABASE_CA=DATABASE_CA:latest --set-env-vars BACKUP_TO=gs://BUCKET --max-retries 2
-gcloud scheduler jobs create http shop-backup --location asia-south1 --schedule="15 * * * *" --http-method POST \
-  --uri="https://run.googleapis.com/v2/projects/PROJECT/locations/asia-south1/jobs/shop-backup:run" --oauth-service-account-email shop-tools@PROJECT.iam.gserviceaccount.com
-```
-
-3. A second job, `shop-books`, from the same image with `--command npm --args run,books`, at 3 at night. It adds up every balance and count.
-4. An alert to your email when either job fails, and an uptime check on `/sign-in`.
+`MIN_INSTANCES=1 ./ops/cloud.sh release` keeps the app awake all the time. Without it the first page after a quiet time takes a few seconds, and it costs less.
 
 The owner's Today page also warns when the last backup is over 6 hours old, and Settings shows its time.
 
-## 4. Before the first real bill
+## 2. Before the first real bill
 
 - [ ] The accountant has seen a printed bill, a credit note and a GST file. Ask about the points marked *check* in RULES.md.
 - [ ] Shop details, GST number and the line at the end of the bill are filled in.
 - [ ] Every item has an HSN code and the right GST rate.
 - [ ] Opening stock and dues are uploaded and compared with the old software.
+- [ ] Supabase is on the Pro plan.
 - [ ] A backup was restored once into an empty database (below).
 - [ ] The printer was tried with a real bill.
 - [ ] The first bill number is right. The app starts at 1. If the old software has already used numbers this year, use a letter in front (Shop details), so no number repeats.
 
 ## A new version
 
-1. All checks pass.
-2. `npm run db:migrate` first, if there is a new migration. It must also work with the version still running.
-3. Build and deploy the new image. To go back: `gcloud run services update-traffic shop-app --to-revisions OLD=100 --region asia-south1`.
+1. All checks pass, and everything is committed.
+2. `./ops/cloud.sh release`. It updates the tables first, so a migration must also work with the version still running.
+
+To go back: `gcloud run services update-traffic shop-app --to-revisions OLD=100 --region asia-south1`.
 
 ## Restore a backup
 
-Always into a **new, empty** database. The script refuses any other.
+Always into a **new, empty** database. The script refuses any other. This needs Node and the PostgreSQL 17 client on your computer.
 
 ```
 export DATABASE_ADMIN_URL=<the new database>  DATABASE_URL=<shop_app on it>  DATABASE_CA=...
@@ -97,12 +74,12 @@ npm run db:migrate      # sets the app's password
 npm run books           # must say: The books match
 ```
 
-Then point the secrets at the new database and deploy again. At most one hour of work is lost. The bills made in that hour are on paper or in WhatsApp.
+Then run steps 2 and 3 above with the new database. At most one hour of work is lost. The bills made in that hour are on paper or in WhatsApp.
 
 `npm run test:backup` does all of this on your computer and compares every row.
 
 ## Someone forgot their password
 
-A worker: the owner sets a new PIN under People and phones. The owner: `npm run owner -- password --phone 98XXXXXXXX`.
+A worker: the owner sets a new PIN under People and phones. The owner: `./ops/cloud.sh password`, in their own terminal.
 
-Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Cloud Run jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule).
+Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts), [Cloud Run jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule).
