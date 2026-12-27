@@ -172,12 +172,16 @@ test("many payments at once: one wrong line saves nothing, then all are saved", 
 
 test("money paid out to a new supplier, then the drawer and closing the day", async ({ page }) => {
   await owner(page, 8);
+  await page.route("**/api/do/saveSupplier", async (r) => { await new Promise((d) => setTimeout(d, 700)); await r.continue(); }); // slow internet
   await page.goto("/payments?out=1");
   await page.getByRole("combobox", { name: "To" }).fill("Tempo driver");
   await page.getByRole("option", { name: /Add Tempo driver/ }).click();
   await page.getByRole("button", { name: /supplier or someone else/ }).click();
   await page.getByRole("button", { name: "Save supplier" }).click();
-  await page.getByRole("group", { name: "Payment 1" }).getByLabel("Amount").fill("800");
+  // The keyboard waits in the amount box once the supplier is saved
+  const amount = page.getByRole("group", { name: "Payment 1" }).getByLabel("Amount");
+  await expect(amount).toBeFocused();
+  await amount.fill("800");
   await page.getByRole("button", { name: "Save payment, ₹800" }).click();
   await expect(page.getByText("1 payment saved, ₹800.")).toBeVisible();
   await page.goto("/today");

@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { METHOD_NAME, METHODS, count, type Method } from "@/lib/labels";
 import { inr, parseRupees } from "@/lib/money";
 import { Problem } from "@/ui/bits";
@@ -84,8 +85,8 @@ export function PaymentsForm({ storeKey, direction, today, owner, shopState, def
     setAdded([p, ...added]);
     change(adding!.key, { who: { kind: p.kind, id: p.id }, text: p.name });
     const { key } = adding!;
-    setAdding(null);
-    requestAnimationFrame(() => focus(key, "amount")); // after the box has closed and given the focus back
+    flushSync(() => setAdding(null)); // the box closes and gives the focus back to the name. Only then move it on
+    focus(key, "amount");
     router.refresh();
   };
 
