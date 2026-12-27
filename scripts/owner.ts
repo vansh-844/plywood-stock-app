@@ -1,0 +1,50 @@
+/**
+ * Opens a new shop, or sets a new password for an owner who forgot theirs. Uses the admin account.
+ *   npm run owner -- create --shop "My Ply Shop" --state 07 --name "Owner" --phone 98XXXXXXXX
+ *   npm run owner -- password --phone 98XXXXXXXX
+ * Asks for the password and PIN, so they never land in the shell history.
+ */
+import readline from "node:readline/promises";
+import { parseArgs } from "node:util";
+import pg from "pg";
+import { STATES } from "@/lib/gst";
+import { Tx } from "@/server/db";
+import * as f from "@/server/inputs";
+import { hashSecret } from "@/server/secrets";
+import { createBusiness } from "@/server/setup";
+
+async function main() {
+  const { values: v, positionals: [what] } = parseArgs({ allowPositionals: true, options: { shop: { type: "string" }, state: { type: "string" }, name: { type: "string" }, phone: { type: "string" } } });
+  if (!process.env.DATABASE_ADMIN_URL) throw new Error("Set DATABASE_ADMIN_URL");
+  const phone = f.phone.parse(v.phone ?? "");
+  if (!phone) throw new Error("--phone is needed");
+  if (what !== "create" && what !== "password") throw new Error("Use create or password");
+  if (what === "create" && (!v.shop || !v.name || !STATES[v.state ?? ""])) throw new Error("--shop, --name and --state (two digits, like 07) are needed");
+
+  const ask = readline.createInterface({ input: process.stdin, output: process.stderr });
+  const password = f.password.parse(await ask.question("New password, at least 8 letters or digits: "));
+  const pin = what === "create" ? f.pin.parse(await ask.question("PIN, 4 to 6 digits: ")) : "";
+  ask.close();
+
+  const db = new pg.Client({ connectionString: process.env.DATABASE_ADMIN_URL });
+  await db.connect();
+  try {
+    if (what === "create") {
+      await db.query("begin");
+      await createBusiness(new Tx(db as never), { name: v.shop!, stateCode: v.state!, ownerName: v.name!, phone, password, pin });
+      await db.query("commit");
+      console.log(`${v.shop} is ready. ${v.name} signs in with ${phone}`);
+    } else {
+      const r = await db.query("update users set password_hash = $2, failed_tries = 0, locked_until = null where phone = $1 and role = 'owner' returning id, name", [phone, await hashSecret(password)]);
+      if (!r.rowCount) throw new Error("No owner has this phone number");
+      await db.query("update sessions set ended_at = now() where user_id = $1 and ended_at is null", [r.rows[0].id]);
+      console.log(`New password set for ${r.rows[0].name}`);
+    }
+  } finally {
+    await db.end();
+  }
+}
+main().catch((e) => {
+  console.error(e.issues?.[0]?.message ?? e.message);
+  process.exitCode = 1;
+});

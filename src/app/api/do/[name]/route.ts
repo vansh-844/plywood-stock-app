@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { actions } from "@/server/actions";
-import { currentUser, signInOwner, signInPin, signOut, useDeviceCode } from "@/server/auth";
+import { currentUser, signInOwner, signInPin, signOut, redeemDeviceCode } from "@/server/auth";
 import { UserError } from "@/server/db";
 import * as f from "@/server/inputs";
 import { runAction } from "@/server/run";
@@ -16,7 +16,7 @@ const open: Record<string, (raw: unknown) => Promise<unknown>> = {
     const i = z.object({ userId: f.id, pin: f.pin }).parse(raw);
     return signInPin(i.userId, i.pin);
   },
-  addThisDevice: (raw) => useDeviceCode(z.object({ code: z.string().max(40) }).parse(raw).code),
+  addThisDevice: (raw) => redeemDeviceCode(z.object({ code: z.string().max(40) }).parse(raw).code),
   signOut: () => signOut(),
 };
 

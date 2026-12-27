@@ -16,6 +16,8 @@ export function getPool(): pg.Pool {
   }
   return pool;
 }
+/** For scripts, so they can end. */
+export const closePool = () => pool?.end();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;

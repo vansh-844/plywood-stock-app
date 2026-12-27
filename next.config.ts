@@ -12,7 +12,8 @@ const nextConfig: NextConfig = {
   // Cache Components keeps old pages alive in the background. A shop must never see an old balance
   // or a bill that was already saved, so every page is read fresh from the database.
   cacheComponents: false,
-  output: "standalone",
+  // Only the Docker image needs the copy with its own server. See Dockerfile.
+  output: process.env.BUILD_STANDALONE ? "standalone" : undefined,
   poweredByHeader: false,
   serverExternalPackages: ["pdfkit"],
   outputFileTracingIncludes: { "/api/files/**": ["./assets/fonts/*.ttf"] },

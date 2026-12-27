@@ -49,11 +49,11 @@
 | 50 | Many payments at once | All lines save together, or none do and the wrong line is marked |
 | 51 | Payments you made | To suppliers or back to customers |
 
-## My defaults, not Vansh's decisions
+## Defaults chosen while building, not the owner's decisions
 
 | Question | Built as | Cost to change later |
 |---|---|---|
-| Language | TypeScript with Next.js | High. Tell me early if you want Python |
+| Language | TypeScript with Next.js | High. Say early if Python is wanted |
 | GST type | Regular | Small |
 | Prices | Before tax | Small |
 | Leftover cut pieces | Not tracked. A cut size can be taken from a full sheet, which leaves stock | Medium. Stock is already kept per size, which is what leftovers would need |
@@ -61,7 +61,7 @@
 | Money paid out | Owner only | None, it is a setting for each worker |
 | Businesses | One shared database | High, but it is the agreed proposal |
 
-## Needs Vansh later
+## Needed from the owner later
 
 1. Google Cloud and Supabase accounts, which cost money each month. Nothing is opened until you agree.
 2. The accountant's check of the bill format, rounding and GST file before real use.

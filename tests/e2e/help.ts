@@ -1,0 +1,59 @@
+import { expect, type Browser, type Page } from "@playwright/test";
+
+/** Matches under a search box, not the choices of a dropdown. */
+export const matches = (page: Page) => page.getByRole("listbox").getByRole("option");
+
+/** Shop n belongs to one test only. See prepare.ts. */
+export const phoneOf = (n: number) => String(9_000_000_000 + n);
+
+export async function owner(page: Page, shop: number) {
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: /Owner: sign in/ }).click();
+  await page.getByLabel("Phone number").fill(phoneOf(shop));
+  await page.getByLabel("Password").fill("demo-1234");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Malik ji" })).toBeVisible();
+}
+/** Signs the current person out and a worker in, on the same device. */
+export async function worker(page: Page, name = "Suresh", pin = "1234") {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: /Sign out/ }).click();
+  await page.getByRole("button", { name }).click();
+  await page.getByLabel("PIN", { exact: true }).fill(pin);
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+}
+/** A second screen for the same shop. */
+export async function another(browser: Browser, shop: number) {
+  const page = await (await browser.newContext()).newPage();
+  await owner(page, shop);
+  return page;
+}
+/** Adds an item on a laptop: type, Enter, count, Enter. */
+export async function add(page: Page, words: string, count: number) {
+  const box = page.getByRole("combobox", { name: "Add an item" });
+  await box.fill(words);
+  await expect(matches(page).first()).toBeVisible();
+  await box.press("Enter");
+  await page.keyboard.type(String(count));
+  await page.keyboard.press("Enter");
+  await expect(box).toBeFocused();
+}
+export async function pickCustomer(page: Page, name: string) {
+  const box = page.getByRole("combobox", { name: "Customer" });
+  await box.fill(name);
+  await expect(matches(page).first()).toBeVisible();
+  await box.press("Enter");
+}
+export async function openCustomer(page: Page, name: string) {
+  await page.goto("/customers");
+  await page.getByRole("searchbox").fill(name);
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+export async function openItem(page: Page, name: string) {
+  await page.goto("/stock");
+  await page.getByRole("searchbox").fill(name);
+  await page.getByRole("main").getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}

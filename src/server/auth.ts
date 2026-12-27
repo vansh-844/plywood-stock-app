@@ -100,7 +100,7 @@ export async function signInPin(userId: string, pin: string) {
   }));
 }
 
-export async function useDeviceCode(code: string) {
+export async function redeemDeviceCode(code: string) {
   const got = await inBusiness(null, (tx) => tx.maybe("select * from auth_use_device_code($1)", [sha256(cleanCode(code))]));
   if (!got) throw new UserError("This code is wrong or too old. Ask the owner for a new one");
   await setDevice((await inBusiness(got.business_id, (tx) => addDevice(tx, got.business_id, got.label))).token);
