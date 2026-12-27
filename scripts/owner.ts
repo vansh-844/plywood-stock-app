@@ -7,6 +7,7 @@
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
 import pg from "pg";
+import { pgConfig } from "@/lib/pg-config";
 import { STATES } from "@/lib/gst";
 import { Tx } from "@/server/db";
 import * as f from "@/server/inputs";
@@ -26,7 +27,7 @@ async function main() {
   const pin = what === "create" ? f.pin.parse(await ask.question("PIN, 4 to 6 digits: ")) : "";
   ask.close();
 
-  const db = new pg.Client({ connectionString: process.env.DATABASE_ADMIN_URL });
+  const db = new pg.Client(pgConfig(process.env.DATABASE_ADMIN_URL));
   await db.connect();
   try {
     if (what === "create") {

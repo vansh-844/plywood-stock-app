@@ -1,5 +1,6 @@
 import "server-only";
 import pg from "pg";
+import { pgConfig } from "@/lib/pg-config";
 
 // Money is bigint paise and always below 2^53. Quantities have at most 3 decimals.
 pg.types.setTypeParser(20, Number);
@@ -11,7 +12,7 @@ export function getPool(): pg.Pool {
   if (!pool) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
-    pool = new pg.Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL ?? 5), idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
+    pool = new pg.Pool({ ...pgConfig(url), max: Number(process.env.DATABASE_POOL ?? 5), idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
     pool.on("error", (e) => console.error("database connection lost", e.message));
   }
   return pool;

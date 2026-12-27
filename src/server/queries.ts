@@ -251,5 +251,5 @@ export type Device = { id: string; label: string; at: string; last: string | nul
 export const devices = (ctx: Ctx) => ctx.tx.many<Device>(
   `select d.id, d.label, d.created_at::text as at, max(s.created_at)::text as last from devices d left join sessions s on s.device_id = d.id where d.revoked_at is null group by d.id order by last desc nulls last`);
 
-export const lastBackup = (ctx: Ctx) => ctx.tx.maybe<{ at: string; late: boolean }>("select at::text as at, at < now() - interval '26 hours' as late from system_status where key = 'backup'");
+export const lastBackup = (ctx: Ctx) => ctx.tx.maybe<{ at: string; late: boolean }>("select at::text as at, at < now() - interval '6 hours' as late from system_status where key = 'backup'");
 export const lowStock = async (ctx: Ctx) => (await catalogue(ctx)).flatMap((p) => p.sizes.filter((s) => s.low != null && s.qty <= s.low).map((size) => ({ item: p, size })));

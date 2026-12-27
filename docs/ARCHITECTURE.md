@@ -1,0 +1,63 @@
+# How the app is built
+
+One Next.js app and one PostgreSQL database. The browser talks only to the app, never to the database or to Supabase.
+
+```
+page (server) ── read(ctx => …) ──────────────► queries.ts ─┐
+screen (browser) ── call("saveBill", input) ─► /api/do ─► runAction ─► action.run(ctx, input) ─┴─► one transaction, one business
+```
+
+## Saving
+
+`src/server/actions/index.ts` lists every action. `runAction` in `run.ts`:
+
+1. refuses if the action is `owner: true` and the person is a worker,
+2. checks the input with its zod schema,
+3. opens a transaction for the person's business and runs it. An error undoes everything.
+
+`throw new UserError("…")` for anything the person can fix. The text is shown as written. `lines: { 2: "…" }` marks line 3 in orange. `code` lets the screen open the right box. Any other error becomes "Something went wrong" and is logged.
+
+**Repeat saves.** The screen makes a `requestId` when a form opens and keeps it until the save is confirmed. The action looks for that id first and returns the earlier result. So a lost answer, then a second press, gives one bill.
+
+**One at a time.** `lockBusiness` locks the shop's row until the transaction ends. Bill numbers come from `counters` in the same transaction, so a failed save uses no number. Saves take a few milliseconds, so the wait is not felt. Different shops never wait for each other.
+
+## Reading
+
+Pages call `read()` from `auth.ts`, which sends people without a sign-in to `/sign-in`, and workers away from pages marked `{ owner: true }`. Nothing is cached between requests: an old balance or stock count is worse than a few milliseconds. That is why `cacheComponents` is off.
+
+The menu asks `/api/pulse` every 20 seconds. When the number changes, the page reads again.
+
+## Keeping businesses apart
+
+`inBusiness(id, …)` sets `app.business_id` for the transaction. Every table's policy compares it with the row. With no setting, no row shows. The app signs in as `shop_app`, which owns nothing, cannot skip the policies and has only the rights listed at the end of `0001_init.sql`. For example it cannot delete a bill or change an amount. Before anyone is signed in, only the `auth_*` functions can look things up.
+
+The setting is per transaction (`set_config(…, true)`), so it works through a transaction-mode pooler, where connections are shared.
+
+## History and totals
+
+| Kept total | History it always equals | Kept by |
+|---|---|---|
+| `stock_items.qty` | sum of `stock_movements.delta` | trigger |
+| `customers.balance` | sum of `customer_entries.amount` | trigger |
+
+`npm run books` checks these, the bill numbers and the bill totals for all shops. Tests run it after every group.
+
+## Signing in
+
+Two cookies. `shop_device` (one year) says a phone belongs to a shop. `shop_session` (14 hours) says who is using it. Both hold random tokens, and the database keeps only their hashes.
+
+- Owner: phone number and password, from anywhere. This also adds the device.
+- Workers: name and PIN, only on an added device. A device is added with a one-time code from the owner, good for 15 minutes.
+- Five wrong tries lock that person for 15 minutes.
+
+This is small code of our own (`auth.ts`, `secrets.ts`), because ready-made login libraries are built around email and do not know a shared counter laptop with PINs. Passwords and PINs are hashed with scrypt.
+
+`/api/do` accepts only JSON from our own pages (Sec-Fetch-Site or Origin), and cookies are SameSite=Lax, so other sites cannot act for a signed-in person.
+
+## The bill being typed
+
+It lives in the browser's localStorage, one per shop and person, so a closed tab loses nothing. `src/lib/draft.ts` turns the boxes into amounts with the same `calcBill` the server uses. Parts that read localStorage load with `ssr: false` through a small `*-loader.tsx` file.
+
+## Files
+
+PDFs are drawn with pdfkit in `src/server/pdf.ts`, on request, from the saved bill. A saved bill keeps its own copy of the item name, price, tax rate and buyer, so an old bill prints the same after prices change. The shop's name and address are today's.

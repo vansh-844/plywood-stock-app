@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
+import { pgConfig } from "../src/lib/pg-config";
 
 export async function migrate(adminUrl: string, appUrl: string, log: (s: string) => void = console.log) {
   const app = new URL(appUrl);
@@ -14,7 +15,7 @@ export async function migrate(adminUrl: string, appUrl: string, log: (s: string)
   const password = decodeURIComponent(app.password);
   if (!password) throw new Error("DATABASE_URL needs a password for shop_app");
 
-  const db = new pg.Client({ connectionString: adminUrl });
+  const db = new pg.Client(pgConfig(adminUrl));
   await db.connect();
   try {
     await db.query("select pg_advisory_lock(727274)");

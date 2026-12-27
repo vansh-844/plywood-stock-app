@@ -16,7 +16,8 @@
     "db:seed": "tsx --conditions=react-server --env-file-if-exists=.env scripts/seed.ts",
     "owner": "tsx --conditions=react-server --env-file-if-exists=.env scripts/owner.ts",
     "books": "tsx --conditions=react-server --env-file-if-exists=.env scripts/check-books.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:backup": "bash ops/test-backup.sh"
   },
   "dependencies": {
     "next": "16.5.3",
