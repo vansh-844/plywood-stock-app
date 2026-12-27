@@ -1,0 +1,17 @@
+import { num } from "./money";
+
+export const METHODS = ["cash", "upi", "bank", "cheque"] as const;
+export type Method = (typeof METHODS)[number];
+export const METHOD_NAME: Record<Method, string> = { cash: "Cash", upi: "UPI", bank: "Bank", cheque: "Cheque" };
+
+export const sizeText = (s: { length?: number | null; width?: number | null }, dimUnit: string | null) =>
+  s.length == null ? "" : `${num(s.length)}×${num(s.width!)} ${dimUnit}`;
+
+export function count(n: number, word: string): string {
+  if (["kg", "metre", "litre"].includes(word)) return `${num(n)} ${word}`;
+  return `${num(n)} ${n === 1 ? word : word === "box" ? "boxes" : word + "s"}`;
+}
+export const rateUnit = (unit: string, word: string) => (unit === "sqft" ? "sq ft" : word);
+export const pct = (bp: number) => `${bp / 100}%`;
+
+export const phoneText = (p: string) => (/^\d{10}$/.test(p) ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
