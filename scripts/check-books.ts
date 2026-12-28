@@ -1,7 +1,7 @@
 /**
  * Adds up every bill, balance and stock count from its history and compares. Changes nothing.
  *   npm run books
- * Ends with an error if anything does not match, so a nightly job can send an alert.
+ * Ends with an error if anything does not match, so the job that runs it fails.
  */
 import pg from "pg";
 import { pgConfig } from "@/lib/pg-config";

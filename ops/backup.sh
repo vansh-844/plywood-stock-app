@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copies the whole database to one file, checks the file can be read, and notes the time for the Today page.
 #   DATABASE_ADMIN_URL=... BACKUP_TO=gs://my-bucket ./ops/backup.sh     (or a folder instead of gs://)
-# Runs hourly as a Cloud Run job. See docs/DEPLOY.md. Any failure ends with an error, which sends the alert.
+# Runs as a Cloud Run job with `ops/cloud.sh backup`, and at each release. See docs/DEPLOY.md. Any failure ends with an error.
 set -euo pipefail
 : "${DATABASE_ADMIN_URL:?}" "${BACKUP_TO:?}"
 # pg_dump reads the certificate from a file

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Tx } from "./db";
 
-/** Things that must always be true. Run nightly by scripts/check-books.ts and after every database test. */
+/** Things that must always be true. Run by scripts/check-books.ts and after every database test. */
 const CHECKS: Record<string, string> = {
   "stock differs from its history":
     "select s.id from stock_items s left join stock_movements m on m.stock_item_id = s.id group by s.id having s.qty <> coalesce(sum(m.delta), 0)",

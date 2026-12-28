@@ -1,5 +1,5 @@
 # The app:        docker build --target app -t shop-app .
-# The night jobs: docker build --target tools -t shop-tools .   (migrate, books, backup)
+# The jobs:       docker build --target tools -t shop-tools .   (migrate, books, backup)
 FROM node:22-slim AS source
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1

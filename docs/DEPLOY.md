@@ -5,7 +5,7 @@
 - Tested: the app's image was built and run. The backup scripts, the migration and `npm run owner` were run on a local PostgreSQL 16, also with an admin account that is not a superuser, as on Supabase. `ops/cloud.sh` was run against a stand-in for `gcloud`, so its order and inputs are checked, but not Google's answers.
 - Not tested: the `tools` image (its package servers were blocked where it was written), any real Google Cloud or Supabase step, the certificate check against Supabase, and macOS's own bash 3.2.
 
-The plan: the app on Google Cloud Run and the database on Supabase, both in Mumbai. A copy of the database goes to Google Cloud Storage every hour. `ops/cloud.sh` does all the Google part. It needs only `gcloud` and `git`: no Docker and no Node, because the images are built and the database is changed on Google's side. It never changes the computer's own `gcloud` settings.
+The plan: the app on Google Cloud Run and the database on Supabase, both in Mumbai. A copy of the database goes to Google Cloud Storage at each release, and whenever someone runs `backup`. There is **no timer**: the owner of this repository did not want one. `ops/cloud.sh` does all the Google part. It needs only `gcloud` and `git`: no Docker and no Node, because the images are built and the database is changed on Google's side. It never changes the computer's own `gcloud` settings.
 
 ## 0. Accounts
 
@@ -31,19 +31,22 @@ gcloud auth login $ACCOUNT
 |---|---|---|---|
 | 1 | `./ops/cloud.sh setup` | anyone, or an agent | Checks the project. Services, accounts, rights, image store, backup bucket |
 | 2 | `./ops/cloud.sh secrets "SESSION POOLER ADDRESS" path/to/certificate.crt` | **a person, in their own terminal** | Asks for the database password, hidden, and stores the addresses in Secret Manager |
-| 3 | `./ops/cloud.sh release` | anyone, or an agent | Builds, updates the tables, puts the app online, makes the first backup, checks the books, sets both timers. Prints the address |
+| 3 | `./ops/cloud.sh release` | anyone, or an agent | Builds, updates the tables, puts the app online, makes a backup, checks the books. Prints the address |
 | 4 | `./ops/cloud.sh owner` | **a person, in their own terminal** | Opens the shop. Asks for its name, the owner's phone, password and PIN |
-| 5 | `./ops/cloud.sh alerts` | anyone, or an agent | Emails `ACCOUNT` when a backup or book check fails, or the app does not open |
+| 5 | `./ops/cloud.sh alerts` | anyone, or an agent | Emails `ACCOUNT` when the app does not open |
+| Every week | `./ops/cloud.sh backup` | anyone, or an agent | Makes a backup and checks that every balance and count adds up |
 
 Each can be run again safely.
 
 **Passwords.** Never in a chat, a command or a file. Steps 2 and 4 refuse to run without a person at the keyboard. An agent must not ask for the values, nor read the secrets back. The app's own database login gets a random password that nobody sees. What is typed in step 4 is kept as a secret only until the job has read it.
 
-**Who can read what.** `shop-app` (the app) can read `DATABASE_URL` and the certificate, never the admin address. `shop-tools` (the jobs) can also read the admin address, and can add backups. Nobody can delete a backup in its first 7 days, and each goes by itself after 90.
+**Who can read what.** `shop-app` (the app) can read `DATABASE_URL` and the certificate, never the admin address. `shop-tools` (the jobs) can also read the admin address, and can add backups. Nobody can delete a backup in its first 7 days. None is deleted by itself.
 
 `MIN_INSTANCES=1 ./ops/cloud.sh release` keeps the app awake all the time. Without it the first page after a quiet time takes a few seconds, and it costs less.
 
-The owner's Today page also warns when the last backup is over 6 hours old, and Settings shows its time.
+The owner's Today page warns when the last backup is over 7 days old, and Settings shows its time.
+
+**What can be lost.** Everything since the last backup. On Supabase's free plan that is the last time someone ran `backup` or `release`. On the Pro plan Supabase also makes its own copy every day, so at most about a day.
 
 ## 2. Before the first real bill
 
@@ -74,7 +77,7 @@ npm run db:migrate      # sets the app's password
 npm run books           # must say: The books match
 ```
 
-Then run steps 2 and 3 above with the new database. At most one hour of work is lost. The bills made in that hour are on paper or in WhatsApp.
+Then run steps 2 and 3 above with the new database. The work done since that backup is lost. Its bills are on paper or in WhatsApp and must be typed in again.
 
 `npm run test:backup` does all of this on your computer and compares every row.
 
@@ -82,4 +85,4 @@ Then run steps 2 and 3 above with the new database. At most one hour of work is 
 
 A worker: the owner sets a new PIN under People and phones. The owner: `./ops/cloud.sh password`, in their own terminal.
 
-Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts), [Cloud Run jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule).
+Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts).

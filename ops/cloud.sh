@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts the app on Google Cloud. Needs only gcloud and git. Every step can be run again safely.
-#   PROJECT=my-project ACCOUNT=me@gmail.com ./ops/cloud.sh check|setup|secrets|release|owner|password|alerts
+#   PROJECT=my-project ACCOUNT=me@gmail.com ./ops/cloud.sh check|setup|secrets|release|backup|owner|password|alerts
 # `secrets`, `owner` and `password` ask for passwords: a person runs them in their own terminal window.
 # Written for the old bash that Macs have (3.2). The order and the reasons are in docs/DEPLOY.md.
 set -euo pipefail
@@ -34,7 +34,7 @@ check() {
 setup() {
   check
   say "Services"
-  gcloud services enable run.googleapis.com cloudscheduler.googleapis.com secretmanager.googleapis.com \
+  gcloud services enable run.googleapis.com secretmanager.googleapis.com \
     artifactregistry.googleapis.com cloudbuild.googleapis.com monitoring.googleapis.com logging.googleapis.com storage.googleapis.com
   say "Accounts for the app, the jobs and the builds"
   local a s
@@ -44,11 +44,8 @@ setup() {
   say "Image store, source bucket, backup bucket"
   quiet gcloud artifacts repositories describe shop --location $REGION || gcloud artifacts repositories create shop --repository-format=docker --location=$REGION
   quiet gcloud storage buckets describe "$SOURCE" || gcloud storage buckets create "$SOURCE" --location=$REGION --uniform-bucket-level-access --public-access-prevention
-  # Nobody can delete a backup in its first 7 days. After 90 days it goes by itself
+  # Nobody can delete a backup in its first 7 days. None is ever deleted by itself: they are few, because they are made by hand
   quiet gcloud storage buckets describe "$BACKUPS" || gcloud storage buckets create "$BACKUPS" --location=$REGION --uniform-bucket-level-access --public-access-prevention --retention-period=7d
-  local rule; rule="$(mktemp)"
-  echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":90}}]}' > "$rule"
-  gcloud storage buckets update "$BACKUPS" --lifecycle-file="$rule"; rm -f "$rule"
   say "Rights, only what each one needs"
   retry gcloud storage buckets add-iam-policy-binding "$SOURCE" --member="serviceAccount:$(account shop-build)" --role=roles/storage.objectViewer
   retry gcloud artifacts repositories add-iam-policy-binding shop --location $REGION --member="serviceAccount:$(account shop-build)" --role=roles/artifactregistry.writer
@@ -114,12 +111,11 @@ job() {
   local name="$1" image="$2" set="$3"; shift 3
   gcloud run jobs deploy "$name" --image "$image" --region $REGION --service-account "$(account shop-tools)" --set-secrets "$set" --task-timeout 15m "$@"
 }
-timer() {
-  local name="$1" schedule="$2" what=create
-  retry gcloud run jobs add-iam-policy-binding "$name" --region $REGION --member="serviceAccount:$(account shop-tools)" --role=roles/run.invoker
-  if quiet gcloud scheduler jobs describe "$name" --location $REGION; then what=update; fi
-  gcloud scheduler jobs $what http "$name" --location $REGION --schedule="$schedule" --time-zone=Asia/Kolkata --http-method=POST \
-    --uri="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/$name:run" --oauth-service-account-email="$(account shop-tools)" > /dev/null
+# There is no timer: the owner of this repository did not want one. Run this at least once a week
+backup() {
+  run_job shop-backup
+  run_job shop-books
+  echo "Backup saved in $BACKUPS, and the books match"
 }
 
 release() {
@@ -141,13 +137,10 @@ release() {
   gcloud run deploy shop-app --image "$REPO/app:$version" --region $REGION --service-account "$(account shop-app)" \
     --set-secrets DATABASE_URL=DATABASE_URL:latest,DATABASE_CA=DATABASE_CA:latest --allow-unauthenticated \
     --min-instances "${MIN_INSTANCES:-0}" --max-instances 3 --memory 512Mi --cpu-boost
-  say "Backup every hour, and a check of the books every night"
+  say "A backup, and a check of the books"
   job shop-backup "$REPO/tools:$version" "$admin" --set-env-vars "BACKUP_TO=$BACKUPS" --max-retries=2
   job shop-books "$REPO/tools:$version" "$admin" --command=npm --args=run,books --max-retries=1
-  run_job shop-backup
-  run_job shop-books
-  timer shop-backup "15 * * * *"
-  timer shop-books "0 3 * * *"
+  backup
   url="$(gcloud run services describe shop-app --region $REGION --format='value(status.url)')"
   curl -fsS -o /dev/null --retry 3 "$url/sign-in" || stop "The app is up but its sign-in page does not open: $url"
   say "Online: $url"
@@ -210,12 +203,11 @@ alerts() {
   host="$(gcloud run services describe shop-app --region $REGION --format='value(status.url)')"; host="${host#https://}"
   id="$(gcloud monitoring uptime list-configs --filter='displayName="Shop app opens"' --format='value(name)')"
   [ -n "$id" ] || id="$(gcloud monitoring uptime create "Shop app opens" --resource-type=uptime-url --resource-labels="host=$host,project_id=$PROJECT" --protocol=https --path=/sign-in --period=15 --format='value(name)')"
-  policy "Shop app: a backup or book check failed" 'resource.type=\"cloud_run_job\" AND metric.type=\"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result=\"failed\"' ALIGN_DELTA REDUCE_SUM COMPARISON_GT 0 "$channel"
   policy "Shop app: does not open" 'resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.labels.check_id=\"'"${id##*/}"'\"' ALIGN_NEXT_OLDER REDUCE_COUNT_FALSE COMPARISON_GT 1 "$channel"
   echo "Alerts go to $email"
 }
 
 case "${1:-}" in
-  check | setup | secrets | release | owner | password | alerts) "$@" ;;
-  *) stop "Use check, setup, secrets, release, owner, password or alerts" ;;
+  check | setup | secrets | release | backup | owner | password | alerts) "$@" ;;
+  *) stop "Use check, setup, secrets, release, backup, owner, password or alerts" ;;
 esac

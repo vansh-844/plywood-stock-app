@@ -12,7 +12,7 @@
 | 4. Customers and payments | Customer list with dues by age, account page, take payment, many payments at once, money paid out, statement, suppliers | 15 to 19, 50, 51 | Balances match the history after every kind of change |
 | 5. Stock | Product list, sizes, search, goods in, count corrections, low stock | 9 to 14 | Stock always equals the sum of its history |
 | 6. Owner | Today, closing the drawer, change history, GST file, people and limits, shop details, opening stock and balances | 20 to 24, 26 | The owner can start a new shop from an empty database |
-| 7. Safety | Backup and restore scripts, nightly check of the books, hosting files | 25 | A backup is restored into an empty database and matches |
+| 7. Safety | Backup and restore scripts, check of the books, hosting files | 25 | A backup is restored into an empty database and matches |
 | 8. Checks | Full test run in a real browser at phone and laptop sizes, then the guide files for future agents | all | Everything passes |
 
 ## Feature by feature
@@ -43,7 +43,7 @@
 | 22 | Change history | Can be added to, never edited |
 | 23 | Today page | Sales, collections, new credit, cash that should be in the drawer, closing count |
 | 24 | Monthly GST file | Excel file in the same groups as GSTR-1 |
-| 25 | Automatic backup | Hourly copy to Google Cloud Storage, with a tested restore. Starts running when the app goes live |
+| 25 | Backup | A copy to Google Cloud Storage at each release and by hand, with a tested restore. The owner chose no timer on 28 Dec 2026, so daily automatic backups come only from Supabase's Pro plan |
 | 26 | Opening stock and balances | Type them in, or upload a sheet. Nothing is saved until every row is right |
 | 49 | Separate data per business | Row-level security in the database, plus links that cannot cross businesses |
 | 50 | Many payments at once | All lines save together, or none do and the wrong line is marked |
