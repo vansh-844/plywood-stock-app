@@ -21,10 +21,21 @@ For each line, in this order: size × count × price → less the line's discoun
 A worker needs the owner's OK when:
 
 - the discount is above their limit. It is measured against normal prices, so lowering a price counts too, and raising one line does not hide a cut on another,
-- the customer would owe more than their credit limit, or the credit on this bill is above the worker's own limit,
+- the credit on this bill is above the worker's own limit,
 - the stock is not enough.
 
 The owner types a PIN there, or answers on Today. An OK covers that bill only. If items, prices or the customer change afterwards, it is asked again. An owner sees the same warnings and can save anyway. Stock can go below zero this way, on purpose: the count was wrong, and the sale is real.
+
+## When a customer gets no new bill
+
+Two limits stop a bill for everyone, the owner too (`src/lib/block.ts`, used by the screen and the server). No PIN or OK gets past them.
+
+- **Credit limit**, set by the owner for each customer. New customers start with the shop's usual limit. A bill is stopped if what they owe plus the unpaid part of the new bill is above it. If they already owe more, every bill is stopped, even one paid in full.
+- **Days limit**, one number for the shop under Shop details. Empty means no such rule. If any payment is due for more days than this, every bill is stopped, even one paid in full. Days count from the bill's date, or the "Since" date of dues from before this app. At 45, day 45 is still fine and day 46 is not.
+
+The way out is a payment, or the owner changing the limit. A walk-in bill has no account, so these limits do not see it, but a walk-in must pay in full.
+
+To let a blocked customer buy when paying in full, return early in `whyBlocked` when `credit` is 0, and have the bill screen show the reason only once it is known how they pay.
 
 ## Payments and dues
 

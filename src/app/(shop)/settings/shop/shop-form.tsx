@@ -6,17 +6,18 @@ import { parseRupees, toInput } from "@/lib/money";
 import type { Shop } from "@/server/queries";
 import { Field, Problem } from "@/ui/bits";
 import { call, useCall } from "@/ui/call";
-import { Rupees } from "@/ui/fields";
+import { Num, Rupees } from "@/ui/fields";
 
 export function ShopForm({ shop }: { shop: Shop }) {
   const router = useRouter();
-  const [v, setV] = useState({ ...shop, gstin: shop.gstin ?? "", limit: toInput(shop.defaultCreditLimit) || "0" }), [saved, setSaved] = useState(false);
+  const [v, setV] = useState({ ...shop, gstin: shop.gstin ?? "", limit: toInput(shop.defaultCreditLimit) || "0", days: shop.maxDueDays === null ? "" : String(shop.maxDueDays) }), [saved, setSaved] = useState(false);
   const { busy, error, run } = useCall();
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => (setV({ ...v, [k]: e.target.value }), setSaved(false));
   const limit = parseRupees(v.limit || "0");
+  const days = !v.days.trim() ? null : /^[1-9]\d{0,2}$/.test(v.days.trim()) ? Number(v.days) : undefined;
   return (
     <form className="card space-y-4" onSubmit={(e) => (e.preventDefault(), run(async () => {
-      await call("saveShop", { name: v.name, address: v.address, phone: v.phone, gstin: v.gstin, stateCode: v.stateCode, billPrefix: v.billPrefix, billFooter: v.billFooter, defaultCreditLimit: limit! });
+      await call("saveShop", { name: v.name, address: v.address, phone: v.phone, gstin: v.gstin, stateCode: v.stateCode, billPrefix: v.billPrefix, billFooter: v.billFooter, defaultCreditLimit: limit!, maxDueDays: days });
       setSaved(true);
       router.refresh();
     }))}>
@@ -27,12 +28,13 @@ export function ShopForm({ shop }: { shop: Shop }) {
         <Field label="GST number"><input className="field uppercase" maxLength={20} value={v.gstin} onChange={set("gstin")} /></Field>
         <Field label="State"><select className="field" value={v.stateCode} onChange={set("stateCode")}>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field>
         <Field label="Usual credit limit" hint="For new customers. You can change it for each"><Rupees value={v.limit} bad={limit === null} onChange={set("limit")} /></Field>
+        <Field label="Days limit for dues" hint="A customer with a payment due for more days than this gets no new bill. Empty means no limit" error={days === undefined ? "Enter whole days, 1 to 999" : ""}><Num value={v.days} bad={days === undefined} onChange={set("days")} placeholder="Like 45" /></Field>
         <Field label="Letters before the bill number" hint="Up to 2. Empty gives 26-27/1"><input className="field uppercase" maxLength={2} value={v.billPrefix} onChange={set("billPrefix")} /></Field>
       </div>
       <Field label="Line at the end of every bill" hint="Like your return rule or bank details"><textarea className="field" rows={3} maxLength={500} value={v.billFooter} onChange={set("billFooter")} /></Field>
       <Problem error={error} />
       {saved && <p role="status" className="good">Saved. New bills use this.</p>}
-      <button className="btn btn-main" disabled={busy || limit === null}>{busy ? "Saving" : "Save"}</button>
+      <button className="btn btn-main" disabled={busy || limit === null || days === undefined}>{busy ? "Saving" : "Save"}</button>
     </form>
   );
 }

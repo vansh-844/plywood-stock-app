@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { whyBlocked } from "@/lib/block";
 import { emptyDraft, isEmpty, newLine, toBill, workOut, type Draft, type DraftLine, type DraftPay } from "@/lib/draft";
 import { STATES } from "@/lib/gst";
 import { count, METHOD_NAME, METHODS, rateUnit, type Method } from "@/lib/labels";
 import { inr, rupees } from "@/lib/money";
 import type { SavedBill } from "@/server/actions/bills";
-import type { Customer, Held, Item, Shop, Size } from "@/server/queries";
+import type { Buyer, Held, Item, Shop, Size } from "@/server/queries";
 import { Field, Head, Problem } from "@/ui/bits";
 import { call, newId, useCall, wide } from "@/ui/call";
 import { Dialog } from "@/ui/dialog";
@@ -20,7 +21,7 @@ import { useStored } from "@/ui/stored";
 import { LineEditor } from "./line-editor";
 
 type Props = {
-  items: Item[]; customers: Customer[]; shop: Shop; held: Held[]; owner: boolean; user: { id: string; name: string }; businessId: string;
+  items: Item[]; customers: Buyer[]; shop: Shop; held: Held[]; owner: boolean; user: { id: string; name: string }; businessId: string;
   copy: { id: string; number: string; customerId: string | null; lines: DraftLine[]; gone: string[] } | null; start: { customer: string | null; item: string | null; held: string | null };
 };
 type Done = { kind: "saved"; bill: SavedBill; expected: number; phone: string } | { kind: "asked" };
@@ -28,7 +29,7 @@ type Done = { kind: "saved"; bill: SavedBill; expected: number; phone: string } 
 export function NewBill({ items, customers, shop, held, owner, user, businessId, copy, start }: Props) {
   const router = useRouter();
   const [d, setD] = useStored<Draft>(`bill:${businessId}:${user.id}`, () => emptyDraft(newId()));
-  const [added, setAdded] = useState<Customer[]>([]);
+  const [added, setAdded] = useState<Buyer[]>([]);
   const [search, setSearch] = useState(""), [who, setWho] = useState("");
   const [step, setStep] = useState<"items" | "pay">("items");
   const [edit, setEdit] = useState<{ item: Item; line: DraftLine; isNew: boolean } | null>(null);
@@ -47,6 +48,10 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
   const place = home !== shop.stateCode && !d.atShop ? home : shop.stateCode;
   const w = workOut(d, byId, place !== shop.stateCode);
   const total = w.bill?.total ?? 0;
+  // Blocked already, or only once it is known how much of this bill goes on credit
+  const blocked = customer ? whyBlocked(customer, 0, shop.maxDueDays) : [];
+  const overLimit = customer && !blocked.length && w.chosen ? whyBlocked(customer, w.credit, shop.maxDueDays) : [];
+  const stop = blocked.length + overLimit.length > 0;
 
   const set = (more: Partial<Draft>) => (setD((x) => ({ ...x, ...more })), setError(null));
   const setLine = (key: string, more: Partial<DraftLine>) => (setD((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...more } : l)) })), setError(null));
@@ -61,7 +66,7 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
     if (!same) flushSync(() => set({ lines: [...d.lines, line] }));
     document.getElementById(`qty-${(same ?? line).key}`)?.focus();
   }
-  const pickCustomer = (c: Person | Customer) => (setWho(""), setShowBuyer(false), set({ customerId: c.id, atShop: false, buyer: { name: "", phone: "", address: "" } }));
+  const pickCustomer = (c: Person | Buyer) => (setWho(""), setShowBuyer(false), set({ customerId: c.id, atShop: false, buyer: { name: "", phone: "", address: "" } }));
 
   const holdInput = (x: Draft, worked = w) => ({ label: people.find((c) => c.id === x.customerId)?.name ?? x.buyer.name, total: worked.bill?.total ?? 0, draft: { ...x, approvalId: null }, heldId: x.heldId });
   function reset() {
@@ -119,7 +124,7 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
   const save = (more: { ownerOk?: boolean; ownerPin?: string } = {}) => run(async () => {
     setTried(true);
     setSay("");
-    if (!w.ready || w.payProblem || !w.chosen) return;
+    if (!w.ready || w.payProblem || !w.chosen || stop) return;
     try {
       const r = await call("saveBill", { ...toBill(d, w, place), ...more });
       if ("needsOk" in r && r.needsOk) return setAsk(r.needsOk);
@@ -252,6 +257,16 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
             {!showBuyer && <button type="button" className="link" onClick={() => setShowBuyer(true)}>Write a name on the bill</button>}
           </div>
         )}
+        {customer && blocked.length > 0 && (
+          <div role="alert" className="warn space-y-2">
+            <p className="font-semibold">No new bill for {customer.name}</p>
+            {blocked.map((t) => <p key={t}>{t}</p>)}
+            <div className="flex flex-wrap gap-3">
+              <Link className="btn btn-small" href={`/payments?customer=${customer.id}`}>Take payment</Link>
+              <button type="button" className="btn btn-small" onClick={() => router.refresh()}>Check again</button>
+            </div>
+          </div>
+        )}
         {(showBuyer || (customer && !customer.address && error?.code === "address")) && (
           <div className="space-y-3 rounded-xl border border-line bg-white p-3">
             {!customer && <>
@@ -307,7 +322,7 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
           </div>}
           {w.payProblem && <Problem>{w.payProblem}</Problem>}
           {tried && w.ready && !w.chosen && <Problem>Choose how they pay</Problem>}
-          {w.chosen && w.credit > 0 && <p className="warn">{inr(w.credit)} goes on credit{customer ? `. ${customer.name} will owe ${inr(customer.balance + w.credit)}` : ". Choose a customer"}</p>}
+          {w.chosen && w.credit > 0 && <p className="warn">{inr(w.credit)} goes on credit{overLimit.length ? "" : customer ? `. ${customer.name} will owe ${inr(customer.balance + w.credit)}` : ". Choose a customer"}</p>}
           {w.change > 0 && <p className="good text-lg">Give back {inr(w.change)}</p>}
         </fieldset>
 
@@ -317,7 +332,10 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
         </details>
         {!ask && <Problem error={error} />}
         {tried && !w.ready && <Problem>{n ? "Fix the lines marked in orange" : "Add an item first"}</Problem>}
-        <div className="bar"><button type="button" className="btn btn-main" onClick={() => save()} disabled={busy}>{busy ? "Saving" : `Save bill, ${inr(total)}`}</button></div>
+        <div className={`bar ${overLimit.length ? "flex-col" : ""}`}>
+          {overLimit.length > 0 && <Problem>{overLimit.join(" ")}</Problem>}
+          <button type="button" className="btn btn-main" onClick={() => save()} disabled={busy || stop}>{busy ? "Saving" : stop ? "Bill blocked" : `Save bill, ${inr(total)}`}</button>
+        </div>
         <p className="hint max-md:hidden">Ctrl + Enter saves too</p>
       </aside>
 
@@ -328,7 +346,7 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
         <Dialog title="New customer" onClose={() => setNewCustomer(null)}>
           <CustomerForm start={{ typed: newCustomer }} owner={owner} shopState={shop.stateCode} defaultLimit={shop.defaultCreditLimit} onCancel={() => setNewCustomer(null)}
             onSaved={(c) => {
-              const made: Customer = { ...c, balance: 0, creditLimit: shop.defaultCreditLimit };
+              const made: Buyer = { ...c, balance: 0, oldestDays: 0, creditLimit: shop.defaultCreditLimit };
               setAdded([made, ...added]);
               pickCustomer(made);
               setNewCustomer(null);

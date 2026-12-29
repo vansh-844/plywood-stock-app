@@ -139,13 +139,17 @@ export const saveShop = action({
   owner: true,
   input: z.object({
     name: f.name, address: f.text(300), phone: f.phone, gstin: f.gstin, stateCode: f.state, billFooter: f.text(500), defaultCreditLimit: f.paise,
+    /** Null: no days limit. Left out: no change */
+    maxDueDays: z.number().int("Enter whole days").min(1, "Enter 1 day or more").max(999, "Use at most 999 days").nullable().optional(),
     billPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{0,2}$/, "Use up to 2 letters or digits").refine((p) => !["CN", "R", "PV"].includes(p), "CN, R and PV are already used by the app"),
   }),
   async run(ctx, s) {
     if (s.gstin && s.gstin.slice(0, 2) !== s.stateCode) throw new UserError("The state does not match the GST number");
+    const old = await ctx.tx.one("select max_due_days from businesses where id = $1", [ctx.businessId]);
+    const days = s.maxDueDays === undefined ? old.max_due_days : s.maxDueDays;
     await ctx.tx.many(
-      `update businesses set name = $2, address = $3, phone = $4, gstin = $5, state_code = $6, bill_footer = $7, default_credit_limit = $8, bill_prefix = $9 where id = $1`,
-      [ctx.businessId, s.name, s.address, s.phone, s.gstin, s.stateCode, s.billFooter, s.defaultCreditLimit, s.billPrefix]);
-    await log(ctx, "shop", "Changed the shop's details", { link: "/settings", detail: s });
+      `update businesses set name = $2, address = $3, phone = $4, gstin = $5, state_code = $6, bill_footer = $7, default_credit_limit = $8, bill_prefix = $9, max_due_days = $10 where id = $1`,
+      [ctx.businessId, s.name, s.address, s.phone, s.gstin, s.stateCode, s.billFooter, s.defaultCreditLimit, s.billPrefix, days]);
+    await log(ctx, "shop", "Changed the shop's details" + (days === old.max_due_days ? "" : days ? `: bills stop when a payment is due for more than ${days} days` : ": no days limit on dues"), { link: "/settings", detail: s });
   },
 });

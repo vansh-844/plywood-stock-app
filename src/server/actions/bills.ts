@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { whyBlocked } from "@/lib/block";
 import { calcBill, lineGross, returnShare, toRupee, type LineInput } from "@/lib/bill-math";
 import { NAME_NEEDED_FROM } from "@/lib/gst";
 import { count, METHOD_NAME, pct, sizeText } from "@/lib/labels";
@@ -7,6 +8,7 @@ import { inr } from "@/lib/money";
 import { action, isOwner, lockBusiness, log, mayPayOut, nextNumber, ownerByPin, type Ctx } from "../context";
 import { UserError } from "../db";
 import * as f from "../inputs";
+import { oldestDue } from "../queries";
 import { sha256 } from "../secrets";
 
 const lineInput = z.object({
@@ -47,7 +49,7 @@ export type Reason = { kind: "discount" | "credit" | "stock"; value: number; tex
 /** Works out the whole bill from the database's own prices, stock and limits. Saves nothing. */
 async function prepare(ctx: Ctx, input: BillInput) {
   const { tx } = ctx;
-  const shop = await tx.one("select state_code from businesses where id = $1", [ctx.businessId]);
+  const shop = await tx.one("select state_code, max_due_days from businesses where id = $1", [ctx.businessId]);
   const customer = input.customerId ? await tx.maybe("select * from customers where id = $1", [input.customerId]) : null;
   if (input.customerId && !customer?.active) throw new UserError("Choose the customer again");
 
@@ -121,17 +123,19 @@ async function prepare(ctx: Ctx, input: BillInput) {
   const credit = calc.total - paid;
   if (credit > 0 && !customer) throw new UserError(`${inr(credit)} is not paid. Choose a customer to give credit`, { code: "customer" });
 
+  // No OK or PIN gets past these
+  if (customer) {
+    const account = { name: customer.name, balance: customer.balance, creditLimit: customer.credit_limit, oldestDays: await oldestDue(ctx, customer.id) };
+    const why = whyBlocked(account, credit, shop.max_due_days);
+    if (why.length) throw new UserError(`Bill blocked. ${why.join(" ")}`, { code: "blocked" });
+  }
+
   const reasons: Reason[] = [];
   const u = ctx.user;
   if (!isOwner(ctx) && calc.discountBp > u.max_discount_bp)
     reasons.push({ kind: "discount", value: calc.discountBp, text: `The discount is ${pct(calc.discountBp)}. ${u.name}'s limit is ${pct(u.max_discount_bp)}.` });
-  if (credit > 0 && customer) {
-    const after = customer.balance + credit;
-    if (after > customer.credit_limit)
-      reasons.push({ kind: "credit", value: after, text: `${customer.name} would owe ${inr(after)}. The limit is ${inr(customer.credit_limit)}.` });
-    else if (!isOwner(ctx) && u.max_credit_per_bill != null && credit > u.max_credit_per_bill)
-      reasons.push({ kind: "credit", value: after, text: `${inr(credit)} goes on credit. ${u.name}'s limit for one bill is ${inr(u.max_credit_per_bill)}.` });
-  }
+  if (customer && !isOwner(ctx) && u.max_credit_per_bill != null && credit > u.max_credit_per_bill)
+    reasons.push({ kind: "credit", value: customer.balance + credit, text: `${inr(credit)} goes on credit. ${u.name}'s limit for one bill is ${inr(u.max_credit_per_bill)}.` });
   const need = new Map<string, number>();
   for (const l of good) if (l.s && l.stockQty) need.set(l.s.id, (need.get(l.s.id) ?? 0) + l.stockQty);
   for (const [sid, n] of need) {

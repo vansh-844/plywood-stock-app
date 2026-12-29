@@ -37,9 +37,11 @@ export const suppliers = (ctx: Ctx) => ctx.tx.many<Supplier>("select id, name, p
 
 export type Shop = {
   name: string; address: string; phone: string; gstin: string | null; stateCode: string; billPrefix: string; billFooter: string; defaultCreditLimit: number;
+  /** New bills stop when a payment is due for longer. Null: no such rule */
+  maxDueDays: number | null;
 };
 export const shop = (ctx: Ctx) => ctx.tx.one<Shop>(
-  `select name, address, phone, gstin, state_code as "stateCode", bill_prefix as "billPrefix", bill_footer as "billFooter", default_credit_limit as "defaultCreditLimit"
+  `select name, address, phone, gstin, state_code as "stateCode", bill_prefix as "billPrefix", bill_footer as "billFooter", default_credit_limit as "defaultCreditLimit", max_due_days as "maxDueDays"
      from businesses where id = $1`, [ctx.businessId]);
 
 export type Held = { id: string; label: string; total: number; draft: Record<string, unknown>; by: string; at: string; approvalId: string | null; approval: string | null };
@@ -121,15 +123,29 @@ export async function creditNote(ctx: Ctx, id: string) {
 /** The part of history that decides how old dues are. */
 const ENTRY = `e.entry_date as date, e.amount, e.bill_id as "billId", (e.kind = 'payment_cancel' and e.amount > 0) as undo`;
 
+async function ages(ctx: Ctx, ids: string[]): Promise<(id: string) => Aged> {
+  const entries = await ctx.tx.many<Entry & { id: string }>(`select e.customer_id as id, ${ENTRY} from customer_entries e where e.customer_id = any($1) order by e.entry_date, e.seq`, [ids]);
+  const by = Map.groupBy(entries, (e) => e.id);
+  return (id) => ageDues(by.get(id) ?? [], ctx.today);
+}
+/** Age in days of the oldest unpaid due. */
+export const oldestDue = async (ctx: Ctx, id: string) => (await ages(ctx, [id]))(id).oldestDays;
+
+export type Buyer = Customer & { oldestDays: number };
+/** Customers for the bill screen, which shows who is blocked. */
+export async function buyers(ctx: Ctx): Promise<Buyer[]> {
+  const all = await customers(ctx), age = await ages(ctx, all.filter((c) => c.balance > 0).map((c) => c.id));
+  return all.map((c) => ({ ...c, oldestDays: c.balance > 0 ? age(c.id).oldestDays : 0 }));
+}
+
 export type DueRow = Customer & { aged: Aged; lastPaid: string | null };
 /** Everyone who owes, oldest dues first. */
 export async function dues(ctx: Ctx): Promise<DueRow[]> {
   const owing = (await customers(ctx)).filter((c) => c.balance > 0);
   const ids = owing.map((c) => c.id);
-  const entries = await ctx.tx.many<Entry & { id: string }>(`select e.customer_id as id, ${ENTRY} from customer_entries e where e.customer_id = any($1) order by e.entry_date, e.seq`, [ids]);
+  const age = await ages(ctx, ids);
   const paid = new Map((await ctx.tx.many("select customer_id, max(paid_on)::date as d from payments where customer_id = any($1) and direction = 'in' and status = 'ok' group by 1", [ids])).map((p) => [p.customer_id, p.d]));
-  const by = Map.groupBy(entries, (e) => e.id);
-  return owing.map((c) => ({ ...c, aged: ageDues(by.get(c.id) ?? [], ctx.today), lastPaid: paid.get(c.id) ?? null })).sort((a, b) => b.aged.oldestDays - a.aged.oldestDays || b.balance - a.balance);
+  return owing.map((c) => ({ ...c, aged: age(c.id), lastPaid: paid.get(c.id) ?? null })).sort((a, b) => b.aged.oldestDays - a.aged.oldestDays || b.balance - a.balance);
 }
 
 export type AccountRow = {

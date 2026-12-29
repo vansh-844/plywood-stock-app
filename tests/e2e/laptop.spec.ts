@@ -323,3 +323,38 @@ test("owner adds a worker with limits and changes the shop's details", async ({ 
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: "Bill A/26-27/4 is saved" })).toBeVisible();
 });
+
+test("a customer over the days limit or the credit limit gets no bill", async ({ page }) => {
+  await owner(page, 15);
+  await page.goto("/settings/shop");
+  await page.getByLabel("Days limit for dues").fill("45");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. New bills use this.")).toBeVisible();
+
+  await page.goto("/");
+  await add(page, "mortise", 1);
+  await pickCustomer(page, "ramesh con"); // dues from 75 days ago
+  await expect(page.getByText("Ramesh Contractor has a payment due for 75 days. The most allowed is 45 days.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bill blocked" })).toBeDisabled();
+  await page.getByRole("link", { name: "Take payment" }).click();
+  await page.getByLabel("Amount").first().fill("13577");
+  await page.getByRole("button", { name: "Save payment, ₹13,577" }).click();
+  await expect(page.getByText("1 payment saved, ₹13,577.")).toBeVisible();
+  await page.goto("/"); // the bill is still there
+  await page.getByRole("button", { name: "Cash" }).click();
+  await expect(page.getByRole("button", { name: /Save bill, ₹1,711/ })).toBeEnabled();
+
+  // Within the limit today, but not with this bill on credit
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await pickCustomer(page, "ramesh kumar");
+  await page.getByLabel("Count of Mortise lock set").fill("7");
+  await page.getByRole("button", { name: "Change how they pay" }).click();
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+  await expect(page.getByText("Ramesh Kumar would owe ₹11,977. The credit limit is ₹10,000. Take ₹1,977 more now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bill blocked" })).toBeDisabled();
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+  await page.getByRole("button", { name: "Cash" }).click();
+  await page.keyboard.type("1977");
+  await page.getByRole("button", { name: /Save bill/ }).click();
+  await expect(page.getByText("₹1,977 paid, ₹10,000 on credit")).toBeVisible();
+});

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { whyBlocked } from "@/lib/block";
 import { daysBetween, showDay } from "@/lib/dates";
 import { phoneText } from "@/lib/labels";
 import { inr, rupees } from "@/lib/money";
@@ -25,6 +26,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { a, s, owner, payOut, day, me } = await read(async (ctx) => ({ a: await account(ctx, id), s: await shop(ctx), owner: isOwner(ctx), payOut: mayPayOut(ctx), day: ctx.today, me: ctx.user.name }));
   if (!a) notFound();
+  const blocked = whyBlocked({ ...a.customer, oldestDays: a.aged.oldestDays }, 0, s.maxDueDays);
   const c = a.customer, rows = [...a.rows].reverse();
   const numbers = new Map(a.rows.map((r) => [r.billId, r.billNumber]));
   const canCancel = (r: AccountRow) => !!r.paymentId && (r.kind === "payment_in" || r.kind === "payment_out") && r.paymentStatus === "ok" && !r.returnId && (owner || (r.kind === "payment_in" && r.by === me && r.day === day));
@@ -39,9 +41,10 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
             <p className="hint">{c.balance < 0 ? "The shop owes them" : "Owes"}</p>
             <p className="text-3xl font-semibold tabular-nums" data-testid="balance">{inr(Math.abs(c.balance))}</p>
             <p className={c.balance > c.creditLimit ? "font-medium text-orange" : "hint"}>Credit limit {inr(c.creditLimit)}</p>
+            {blocked.length > 0 && <div className="warn mt-3"><p className="font-semibold">No new bills</p>{blocked.map((t) => <p key={t}>{t}</p>)}</div>}
             <div className="mt-4 grid gap-3">
               <Link className="btn btn-main" href={`/payments?customer=${id}`}>Take payment</Link>
-              <Link className="btn" href={`/?customer=${id}`}>New bill</Link>
+              {!blocked.length && <Link className="btn" href={`/?customer=${id}`}>New bill</Link>}
               {payOut && c.balance < 0 && <Link className="btn" href={`/payments?out=1&customer=${id}`}>Give money back</Link>}
             </div>
           </div>

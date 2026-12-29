@@ -71,7 +71,7 @@ export function CustomerForm({ start, owner, shopState, defaultLimit, onSaved, o
       </details>
       {owner && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Credit limit" hint="0 means no credit without your OK"><Rupees value={v.limit} onChange={set("limit")} bad={limit === null} /></Field>
+          <Field label="Credit limit" hint="Bills stop above this. 0 means no credit"><Rupees value={v.limit} onChange={set("limit")} bad={limit === null} /></Field>
           <Field label="Dues from before this app" hint={start.id ? "Changing this is kept in the history" : "What they owed on the first day"}><Rupees value={v.opening} onChange={set("opening")} bad={opening === null} placeholder="0" /></Field>
           {!!opening && <>
             <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5" checked={v.advance} onChange={(e) => setV({ ...v, advance: e.target.checked })} />The shop owes them this</label>

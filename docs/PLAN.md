@@ -37,7 +37,7 @@
 | 16 | Record a payment | With note and numbered receipt |
 | 17 | Statement | PDF for any dates, with a running balance |
 | 18 | Who owes, and for how long | 0 to 30, 31 to 60, 61 to 90, over 90 days. Payments clear the oldest bill first |
-| 19 | Credit limit | Warns the owner, stops a worker |
+| 19 | Credit limit | Stops the bill for everyone. So does a payment due for more days than the owner allows (changed on 29 Dec 2026, see RULES.md) |
 | 20 | Separate logins | Owner uses phone number and password. Workers tap their name and type a PIN, but only on a phone or laptop the owner has allowed |
 | 21 | Owner approval | PIN on the spot, or Allow and Say no on the Today page |
 | 22 | Change history | Can be added to, never edited |

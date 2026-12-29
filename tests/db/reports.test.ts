@@ -16,6 +16,7 @@ const month = today().slice(0, 7);
 beforeAll(async () => {
   s = await openShop();
   registered = (await s.owner("saveCustomer", { name: "Imran Furniture", gstin: "07AAPFU0939F1ZX", address: "Karol Bagh", creditLimit: 900000000 })).id;
+  await asAdmin((tx) => tx.many("update customers set credit_limit = 900000000 where id = $1", [s.haryana])); // room for one large bill
 });
 
 describe("GST file", () => {

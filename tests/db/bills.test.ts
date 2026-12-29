@@ -119,16 +119,6 @@ describe("limits and the owner's OK", () => {
     await asAdmin((tx) => tx.many("update users set locked_until = null"));
   });
 
-  it("stops credit over the customer's limit and warns the owner", async () => {
-    const id = (await s.owner("saveCustomer", { name: "Small limit", creditLimit: 10000 })).id;
-    const bill = () => ({ requestId: uuid(), customerId: id, lines: [s.hinges(2)] }); // 106
-    expect((await s.worker("saveBill", bill())).needsOk![0]).toMatch(/would owe ₹106. The limit is ₹100/);
-    expect((await s.owner("saveBill", bill())).needsOk).toBeTruthy();
-    expect((await s.owner("saveBill", { ...bill(), ownerOk: true })).saved).toBeTruthy();
-    // a worker cannot use the owner's button
-    expect((await s.worker("saveBill", { ...bill(), ownerOk: true })).needsOk).toBeTruthy();
-  });
-
   it("stops a worker over their own credit limit for one bill", async () => {
     const { id } = await s.owner("saveWorker", { name: "New boy", pin: "4321", maxDiscountBp: 0, maxCreditPerBill: 5000 });
     const boy = s.as(await s.load(id));
@@ -148,12 +138,64 @@ describe("limits and the owner's OK", () => {
     expect(await s.db("select 1 from held_bills where id = $1", [ask.heldId])).toHaveLength(0);
   });
   it("does not stretch an OK for credit to a bigger debt", async () => {
-    const id = (await s.owner("saveCustomer", { name: "Limit 100", creditLimit: 10000 })).id;
-    const bill = { requestId: uuid(), customerId: id, lines: [s.hinges(4)], payments: [{ method: "cash" as const, amount: 5000 }] };
-    const ask = await s.worker("askOwner", { bill, held: { label: "x", total: 0, draft: {} } });
+    const { id } = await s.owner("saveWorker", { name: "Limit 100", pin: "4322", maxDiscountBp: 0, maxCreditPerBill: 10000 });
+    const boy = s.as(await s.load(id));
+    const bill = { requestId: uuid(), customerId: s.ramesh, lines: [s.hinges(4)], payments: [{ method: "cash" as const, amount: 5000 }] };
+    const ask = await boy("askOwner", { bill, held: { label: "x", total: 0, draft: {} } });
     await s.owner("decideApproval", { id: ask.id, allow: true });
-    expect((await s.worker("saveBill", { ...bill, payments: [], approvalId: ask.id })).needsOk).toBeTruthy();
-    expect((await s.worker("saveBill", { ...bill, approvalId: ask.id })).saved).toBeTruthy();
+    expect((await boy("saveBill", { ...bill, payments: [], approvalId: ask.id })).needsOk).toBeTruthy();
+    expect((await boy("saveBill", { ...bill, approvalId: ask.id })).saved).toBeTruthy();
+  });
+});
+
+describe("a blocked customer", () => {
+  const cash = (amount: number) => [{ method: "cash" as const, amount }];
+  const shopDays = (maxDueDays: number | null | undefined) =>
+    s.owner("saveShop", { name: "Test Ply", address: "", phone: "", gstin: "", stateCode: "07", billFooter: "", defaultCreditLimit: 2500000, billPrefix: "", maxDueDays });
+  const refused = async (customerId: string, more: object, why: RegExp) => {
+    const bill = { requestId: uuid(), customerId, lines: [s.hinges(2)], ...more }; // 106
+    const n = (await s.db("select 1 from bills")).length;
+    await expect(s.worker("saveBill", bill)).rejects.toThrow(why);
+    await expect(s.worker("saveBill", { ...bill, ownerPin: OWNER_PIN })).rejects.toThrow(why);
+    await expect(s.worker("askOwner", { bill, held: { label: "x", total: 0, draft: {} } })).rejects.toThrow(why);
+    await expect(s.owner("saveBill", { ...bill, ownerOk: true })).rejects.toThrow(why);
+    expect(await s.db("select 1 from bills")).toHaveLength(n);
+  };
+
+  it("cannot go over the credit limit, not even with the owner's OK", async () => {
+    const { id } = await s.owner("saveCustomer", { name: "Small limit", creditLimit: 10000 });
+    await refused(id, {}, /would owe ₹106. The credit limit is ₹100. Take ₹6 more now/);
+    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(600) }); // exactly the limit
+    await refused(id, {}, /would owe ₹206/);
+    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(10600) }); // at the limit, nothing added
+  });
+
+  it("gets no bill at all while they already owe more than the limit", async () => {
+    const { id } = await s.owner("saveCustomer", { name: "Limit cut", creditLimit: 50000 });
+    await sell(s.worker, { customerId: id, lines: [s.hinges(2)] });
+    await s.owner("saveCustomer", { id, name: "Limit cut", creditLimit: 10000 });
+    await refused(id, { payments: cash(10600) }, /owes ₹106. The credit limit is ₹100/);
+    await s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId: id, amount: 600, method: "cash", paidOn: today() }] });
+    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(10600) });
+  });
+
+  it("gets no bill when a payment is due for more days than the owner allows", async () => {
+    const late = async (days: number) => (await s.owner("saveCustomer", { name: `Late ${days}`, creditLimit: 5000000, opening: 20000, openingDate: addDays(today(), -days) })).id;
+    const [d45, d46] = [await late(45), await late(46)];
+    await sell(s.worker, { customerId: d46, lines: [s.hinges(1)] }); // no days limit yet
+    await expect(s.worker("saveShop", {} as never)).rejects.toThrow();
+    await shopDays(45);
+    await sell(s.worker, { customerId: d45, lines: [s.hinges(1)] });
+    await refused(d46, { payments: cash(10600) }, /due for 46 days. The most allowed is 45 days/);
+    await shopDays(undefined); // an older screen does not send it, so it stays
+    await refused(d46, {}, /46 days/);
+
+    // Paying the old part is enough. The newer bill is still unpaid
+    await s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId: d46, amount: 20000, method: "cash", paidOn: today() }] });
+    expect(await s.owes(d46)).toBe(5300);
+    await sell(s.worker, { customerId: d46, lines: [s.hinges(1)] });
+    await shopDays(null);
+    await expect(shopDays(0)).rejects.toThrow(/1 day or more/);
   });
 });
 
