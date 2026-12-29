@@ -21,6 +21,8 @@ export const reason = text(200).min(3, "Say why, in a few words");
 export const method = z.enum(METHODS);
 export const pin = z.string().regex(/^\d{4,6}$/, "A PIN is 4 to 6 digits");
 export const password = z.string().min(8, "Use at least 8 letters or digits").max(200);
+/** This one opens every shop, so it is longer */
+export const adminPassword = z.string().min(12, "Use at least 12 letters or digits").max(200);
 export const phone = z.string().transform((s) => s.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""))
   .refine((s) => s === "" || s.length === 10, "A phone number has 10 digits");
 export const gstin = z.string().transform((s) => s.toUpperCase().replace(/\s/g, "") || null).nullable()

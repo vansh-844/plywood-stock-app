@@ -14,10 +14,10 @@ describe("one business never sees another", () => {
   it("every table has row-level security, and the app's login cannot step around it", async () => {
     const open = await asAdmin((tx) => tx.many(
       `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
-         and (not c.relrowsecurity or (c.relname <> 'schema_migrations' and not exists (select 1 from pg_policy p where p.polrelid = c.oid)))`));
+         and (not c.relrowsecurity or (c.relname not in ('schema_migrations', 'admins', 'admin_sessions') and not exists (select 1 from pg_policy p where p.polrelid = c.oid)))`));
     expect(open).toEqual([]);
     const loose = await asAdmin((tx) => tx.many(
-      `select table_name from information_schema.tables t where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('businesses', 'schema_migrations', 'system_status')
+      `select table_name from information_schema.tables t where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('businesses', 'schema_migrations', 'system_status', 'admins', 'admin_sessions')
          and not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'business_id' and c.is_nullable = 'NO')`));
     expect(loose).toEqual([]);
     expect(await asAdmin((tx) => tx.one("select rolsuper, rolbypassrls from pg_roles where rolname = 'shop_app'"))).toEqual({ rolsuper: false, rolbypassrls: false });
@@ -67,7 +67,7 @@ describe("history cannot be rewritten by the app", () => {
     "delete from bills", "update bills set total = 0", "update bill_items set qty = 1", "delete from payments", "update payments set amount = 1",
     "update stock_movements set delta = 1", "delete from stock_movements", "update customer_entries set amount = 1", "delete from customer_entries",
     "update change_log set summary = ''", "delete from change_log", "update stock_items set qty = 5", "update customers set balance = 0",
-    "update credit_notes set total = 0", "delete from counters", "select * from schema_migrations", "update users set role = 'owner'",
+    "update credit_notes set total = 0", "delete from counters", "select * from schema_migrations", "update users set role = 'owner'", "update businesses set active = false",
   ])("%s", async (sql) => {
     await expect(a.db(sql)).rejects.toThrow(/permission denied/);
   });

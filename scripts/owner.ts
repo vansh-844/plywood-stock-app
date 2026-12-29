@@ -1,9 +1,10 @@
 /**
- * Opens a new shop, or sets a new password for an owner who forgot theirs. Uses the admin account.
+ * Adds the super admin, opens a new shop, or sets a new password for an owner who forgot theirs. Uses the database's admin account.
+ *   npm run owner -- admin --name "My name" --phone 98XXXXXXXX     (the same phone again: a new password)
  *   npm run owner -- create --shop "My Ply Shop" --state 07 --name "Owner" --phone 98XXXXXXXX
  *   npm run owner -- password --phone 98XXXXXXXX
  * Asks for the password and PIN, so they never land in the shell history.
- * `ops/cloud.sh owner` runs this in the cloud, where nobody can type: OWNER_INPUT then holds the seven answers, one per line.
+ * `ops/cloud.sh admin`, `owner` and `password` run this in the cloud, where nobody can type: OWNER_INPUT then holds the seven answers, one per line.
  */
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -13,7 +14,7 @@ import { STATES } from "@/lib/gst";
 import { Tx } from "@/server/db";
 import * as f from "@/server/inputs";
 import { hashSecret } from "@/server/secrets";
-import { createBusiness } from "@/server/setup";
+import { createBusiness, saveAdmin } from "@/server/setup";
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { shop: { type: "string" }, state: { type: "string" }, name: { type: "string" }, phone: { type: "string" } } });
@@ -23,18 +24,24 @@ async function main() {
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Set DATABASE_ADMIN_URL");
   const phone = f.phone.parse(v.phone ?? "");
   if (!phone) throw new Error("--phone is needed");
-  if (what !== "create" && what !== "password") throw new Error("Use create or password");
+  if (what !== "create" && what !== "password" && what !== "admin") throw new Error("Use admin, create or password");
+  if (what === "admin" && !v.name?.trim()) throw new Error("--name is needed");
   if (what === "create" && (!v.shop || !v.name || !STATES[v.state ?? ""])) throw new Error("--shop, --name and --state (two digits, like 07) are needed");
 
   const ask = given ? null : readline.createInterface({ input: process.stdin, output: process.stderr });
-  const password = f.password.parse(given ? given[5] : await ask!.question("New password, at least 8 letters or digits: "));
+  const password = (what === "admin" ? f.adminPassword : f.password).parse(given ? given[5] : await ask!.question(`New password, at least ${what === "admin" ? 12 : 8} letters or digits: `));
   const pin = what === "create" ? f.pin.parse(given ? given[6] : await ask!.question("PIN, 4 to 6 digits: ")) : "";
   ask?.close();
 
   const db = new pg.Client(pgConfig(process.env.DATABASE_ADMIN_URL));
   await db.connect();
   try {
-    if (what === "create") {
+    if (what === "admin") {
+      await db.query("begin");
+      await saveAdmin(new Tx(db as never), { name: v.name!.trim(), phone, password });
+      await db.query("commit");
+      console.log("The super admin is ready");
+    } else if (what === "create") {
       await db.query("begin");
       await createBusiness(new Tx(db as never), { name: v.shop!, stateCode: v.state!, ownerName: v.name!, phone, password, pin });
       await db.query("commit");

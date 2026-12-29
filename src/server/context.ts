@@ -5,12 +5,12 @@ import { Tx, UserError } from "./db";
 import { checkSecret } from "./secrets";
 
 export type User = {
-  id: string; name: string; role: "owner" | "worker";
+  id: string; name: string; /** admin: the super admin, with an owner's rights in the shop that is open */ role: "owner" | "worker" | "admin";
   max_discount_bp: number; max_credit_per_bill: number | null; can_pay_out: boolean;
 };
 export type Ctx = { tx: Tx; businessId: string; user: User; deviceId: string | null; today: string };
 
-export const isOwner = (ctx: Ctx) => ctx.user.role === "owner";
+export const isOwner = (ctx: Ctx) => ctx.user.role !== "worker";
 export const mayPayOut = (ctx: Ctx) => isOwner(ctx) || ctx.user.can_pay_out;
 
 export async function loadUser(tx: Tx, id: string): Promise<User | null> {
@@ -57,7 +57,7 @@ export async function nextNumber(ctx: Ctx, kind: keyof typeof LETTERS) {
   return { fy, seq, number: `${head ? head + "/" : ""}${fy}/${seq}` };
 }
 
-const MAX_TRIES = 5;
+export const MAX_TRIES = 5;
 export const LOCK_MINUTES = 15;
 
 /** Adds a wrong try and locks the person out for a while after five. The error is saved, not rolled back. */

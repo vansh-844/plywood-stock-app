@@ -1,9 +1,8 @@
 # Going live
 
-**Not done yet.** Nothing here has been run on a real account. It costs money every month, so the owner of this repository decides when.
+Online since 29 December 2026. A release changes a real shop, so the owner of this repository decides when.
 
-- Tested: the app's image was built and run. The backup scripts, the migration and `npm run owner` were run on a local PostgreSQL 16, also with an admin account that is not a superuser, as on Supabase. `ops/cloud.sh` was run against a stand-in for `gcloud`, so its order and inputs are checked, but not Google's answers.
-- Not tested: the `tools` image (its package servers were blocked where it was written), any real Google Cloud or Supabase step, the certificate check against Supabase, and macOS's own bash 3.2.
+- Tested before the first release: the app's image was built and run. The backup scripts, the migration and `npm run owner` were run on a local PostgreSQL 16, also with an admin account that is not a superuser, as on Supabase. `ops/cloud.sh` was run against a stand-in for `gcloud`, so its order and inputs are checked, but not Google's answers.
 
 The plan: the app on Google Cloud Run and the database on Supabase, both in Mumbai. A copy of the database goes to Google Cloud Storage at each release, and whenever someone runs `backup`. There is **no timer**: the owner of this repository did not want one. `ops/cloud.sh` does all the Google part. It needs only `gcloud` and `git`: no Docker and no Node, because the images are built and the database is changed on Google's side. It never changes the computer's own `gcloud` settings.
 
@@ -32,13 +31,14 @@ gcloud auth login $ACCOUNT
 | 1 | `./ops/cloud.sh setup` | anyone, or an agent | Checks the project. Services, accounts, rights, image store, backup bucket |
 | 2 | `./ops/cloud.sh secrets "SESSION POOLER ADDRESS" path/to/certificate.crt` | **a person, in their own terminal** | Asks for the database password, hidden, and stores the addresses in Secret Manager |
 | 3 | `./ops/cloud.sh release` | anyone, or an agent | Builds, updates the tables, puts the app online, makes a backup, checks the books. Prints the address |
-| 4 | `./ops/cloud.sh owner` | **a person, in their own terminal** | Opens the shop. Asks for its name, the owner's phone, password and PIN |
+| 4 | `./ops/cloud.sh admin` | **a person, in their own terminal** | Makes the super admin. Asks for a name, phone and password. They then create shops in the app, at `/admin` |
+| | `./ops/cloud.sh owner` | **a person, in their own terminal** | Not needed any more: creates a shop without the super admin |
 | 5 | `./ops/cloud.sh alerts` | anyone, or an agent | Emails `ACCOUNT` when the app does not open |
 | Every week | `./ops/cloud.sh backup` | anyone, or an agent | Makes a backup and checks that every balance and count adds up |
 
 Each can be run again safely.
 
-**Passwords.** Never in a chat, a command or a file. Steps 2 and 4 refuse to run without a person at the keyboard. An agent must not ask for the values, nor read the secrets back. The app's own database login gets a random password that nobody sees. What is typed in step 4 is kept as a secret only until the job has read it.
+**Passwords.** Never in a chat, a command or a file. Steps 2 and 4 (and `owner` and `password`) refuse to run without a person at the keyboard. An agent must not ask for the values, nor read the secrets back. The app's own database login gets a random password that nobody sees. What is typed in step 4 is kept as a secret only until the job has read it.
 
 **Who can read what.** `shop-app` (the app) can read `DATABASE_URL` and the certificate, never the admin address. `shop-tools` (the jobs) can also read the admin address, and can add backups. Nobody can delete a backup in its first 7 days. None is deleted by itself.
 
@@ -83,6 +83,6 @@ Then run steps 2 and 3 above with the new database. The work done since that bac
 
 ## Someone forgot their password
 
-A worker: the owner sets a new PIN under People and phones. The owner: `./ops/cloud.sh password`, in their own terminal.
+A worker: the owner sets a new PIN under People and phones. The owner: the super admin sets a new password at `/admin`, under Manage. The super admin: `./ops/cloud.sh admin` again with the same phone number, in their own terminal. It sets the new password and signs them out everywhere.
 
 Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts).

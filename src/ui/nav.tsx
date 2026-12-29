@@ -19,7 +19,7 @@ const PLACES = [
 ];
 
 /** Bottom menu on a phone, top menu on a laptop. The dot shows requests for the owner or answers for a worker. */
-export function Nav({ shop, user, owner, waiting }: { shop: string; user: string; owner: boolean; waiting: number }) {
+export function Nav({ shopId, shop, user, owner, admin, waiting }: { shopId: string; shop: string; user: string; owner: boolean; admin: boolean; waiting: number }) {
   const path = usePathname(), router = useRouter();
   const [asked, setAsked] = useState<{ base: number; n: number } | null>(null);
   const n = asked?.base === waiting ? asked.n : waiting;
@@ -28,7 +28,10 @@ export function Nav({ shop, user, owner, waiting }: { shop: string; user: string
     const ask = async () => {
       if (document.hidden) return;
       try {
-        const r: { n: number } = await (await fetch("/api/pulse")).json();
+        const r: { n: number; shop?: string } = await (await fetch("/api/pulse")).json();
+        // The super admin opened another shop in another tab. Start this tab again, so the two are never mixed
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        if (r.shop && r.shop !== shopId) return location.assign("/");
         if (r.n !== last.current) {
           last.current = r.n;
           setAsked({ base: waiting, n: r.n });
@@ -39,12 +42,13 @@ export function Nav({ shop, user, owner, waiting }: { shop: string; user: string
     const t = setInterval(ask, 20_000);
     document.addEventListener("visibilitychange", ask);
     return () => (clearInterval(t), document.removeEventListener("visibilitychange", ask));
-  }, [router, waiting]);
+  }, [router, waiting, shopId]);
 
   const under = (h: string) => path === h || (h !== "/" && path.startsWith(h + "/"));
   return (
-    <header className="relative z-20 border-b border-line bg-white md:sticky md:top-0">
+    <header data-shop={shopId} className="relative z-20 border-b border-line bg-white md:sticky md:top-0">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 md:h-16">
+        {admin && <Link href="/admin" className="link shrink-0 no-underline">← All shops</Link>}
         <span className="min-w-0 flex-1 truncate font-semibold md:max-w-52 md:flex-none">{shop}</span>
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:h-full md:flex-1 md:border-0 md:pb-0">
           {PLACES.filter((p) => !p.owner || owner).map((p) => {
@@ -59,7 +63,7 @@ export function Nav({ shop, user, owner, waiting }: { shop: string; user: string
             );
           })}
         </nav>
-        <Link href="/settings" className="link max-w-32 shrink-0 no-underline"><span className="truncate">{user}</span></Link>
+        <Link href="/settings" className="link max-w-32 shrink-0 no-underline"><span className="truncate">{admin ? "Super admin" : user}</span></Link>
       </div>
     </header>
   );

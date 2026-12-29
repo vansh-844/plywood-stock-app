@@ -14,6 +14,8 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 - Orange is for warnings and money going out. Never use colour alone, always a word too.
 - Check at 390 px and 1280 px wide.
 
+- The super admin's pages (`/admin`) have no bottom menu. Inside a shop they see the shop's own screens, with "← All shops" at the top.
+
 ## Words
 
 Use the shop's words, short and plain: "owes", "came in", "running low", "on credit", "give back". Avoid accounting and computer words such as ledger, receivable, invoice void, sync, submit or invalid. A button says what it does: "Save return, ₹1,964". Sentence case. No jokes and no exclamation marks.

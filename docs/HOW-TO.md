@@ -12,9 +12,13 @@
 
 Write it with `action({ input, owner?, run })`, then add it to `src/server/actions/index.ts`. That is all: it can now be called with `call("name", …)`.
 
+## Add something the super admin does across shops
+
+Write a function in a new migration, like those in `0003_super_admin.sql`: `security definer`, the token first, `admin_by_token(p_token)` before anything else, `admin_note` for the shop's history, then `revoke all … from public` (and Supabase's roles) and `grant execute … to shop_app`. Call it from `adminActions` in `src/server/admin.ts`. Add it to the list of refused calls in `tests/db/admin.test.ts`. What an owner can do too needs nothing new: the super admin opens the shop and does it there.
+
 ## Add a column or table
 
-Add `db/migrations/0002_what.sql`. Never edit one that has run. A new table needs all of this, or the app will not see its rows:
+Add `db/migrations/0004_what.sql` (the next number). Never edit one that has run. A new table needs all of this, or the app will not see its rows:
 
 ```sql
 create table things (

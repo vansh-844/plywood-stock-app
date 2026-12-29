@@ -1,6 +1,6 @@
 # Shop app: guide for anyone changing this code
 
-A web app for a small plywood, hardware and doors shop in India: GST bills, stock, customer credit, payments. Used at the counter by an owner and a few workers, on phones and one laptop. Other businesses may use it later, each with separate data. It must stay **simple to use and very practical**.
+A web app for a small plywood, hardware and doors shop in India: GST bills, stock, customer credit, payments. Used at the counter by an owner and a few workers, on phones and one laptop. It holds several shops, each with separate data. A super admin opens new shops at `/admin` and can work in every shop with the owner's rights. It must stay **simple to use and very practical**.
 
 Read this file first. Then read what your task needs:
 
@@ -26,7 +26,7 @@ npm run db:seed                             # a made-up shop
 npm run dev                                 # http://localhost:3000
 ```
 
-Demo owner: phone 9000000001, password demo-1234, PIN 9999. Demo workers: Suresh 1234, Mohan 5678.
+Demo owner: phone 9000000001, password demo-1234, PIN 9999. Demo workers: Suresh 1234, Mohan 5678. Demo super admin, at `/admin`: phone 9000000000, password demo-admin-1234.
 
 ## Check it
 
@@ -47,7 +47,7 @@ While working, run only what you touched: `npx vitest run tests/db/bills.test.ts
 3. **An action that touches stock, balances or numbers calls `lockBusiness(ctx)` first.** This is what stops two people selling the same last sheet and keeps bill numbers without gaps. Removing it makes tests fail.
 4. **History is only added to.** Never update or delete `stock_movements`, `customer_entries`, `change_log`, or a saved bill's amounts. To undo, add the opposite. The database refuses anything else.
 5. **Never write `stock_items.qty` or `customers.balance`.** Triggers keep them equal to their history.
-6. **Every table has `business_id`, a row-level security policy and foreign keys that include `business_id`.** The app connects as `shop_app`, which cannot see other businesses.
+6. **Every table has `business_id`, a row-level security policy and foreign keys that include `business_id`.** The app connects as `shop_app`, which cannot see other businesses. The one exception is the super admin's functions in `0003_super_admin.sql`, and each of those checks the super admin's own sign-in first. Never read across shops in any other way.
 7. **The server never trusts the screen.** Prices, limits, totals and stock are worked out again on the server.
 8. **A save that may be repeated carries a `requestId`** made once by the screen, so a lost answer never saves twice.
 9. **Cost is for the owner only.** Queries that return cost check `isOwner(ctx)` themselves.
@@ -62,6 +62,7 @@ src/lib/              Rules with no database, used by both screen and server
 src/server/           Database, sign-in, queries for pages, PDFs, GST file
 src/server/actions/   Every change the app can make, listed in index.ts
 src/app/(shop)/       One folder per page. The page reads, a client part next to it does the typing
+src/app/admin/        The super admin's pages: all shops, new shop, owners. src/server/admin.ts does the work
 src/app/api/          do/[name] runs an action, files/ gives PDFs and Excel, pulse/ is the menu's number
 src/ui/               Shared parts of screens
 scripts/  ops/        Migrate, demo data, new shop, book check. Backup and restore

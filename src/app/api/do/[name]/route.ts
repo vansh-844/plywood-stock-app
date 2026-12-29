@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { actions } from "@/server/actions";
-import { currentUser, signInOwner, signInPin, signOut, redeemDeviceCode } from "@/server/auth";
+import { adminActions, runAdminAction } from "@/server/admin";
+import { currentAdmin, currentUser, signInAdmin, signInOwner, signInPin, signOut, redeemDeviceCode } from "@/server/auth";
 import { UserError } from "@/server/db";
 import * as f from "@/server/inputs";
 import { runAction } from "@/server/run";
@@ -11,6 +12,10 @@ const open: Record<string, (raw: unknown) => Promise<unknown>> = {
   signInOwner: (raw) => {
     const i = z.object({ phone: f.phone, password: z.string().max(200), label: f.text(60) }).parse(raw);
     return signInOwner(i.phone, i.password, i.label || "Owner's device");
+  },
+  signInAdmin: (raw) => {
+    const i = z.object({ phone: f.phone, password: z.string().max(200) }).parse(raw);
+    return signInAdmin(i.phone, i.password);
   },
   signInPin: (raw) => {
     const i = z.object({ userId: f.id, pin: f.pin }).parse(raw);
@@ -40,9 +45,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ nam
   }
   try {
     if (Object.hasOwn(open, name)) return NextResponse.json({ data: (await open[name](raw)) ?? null });
+    if (Object.hasOwn(adminActions, name)) {
+      const admin = await currentAdmin();
+      if (!admin) return fail(401, "Sign in again. Nothing was saved", { code: "signin" });
+      return NextResponse.json({ data: (await runAdminAction(adminActions[name as keyof typeof adminActions] as Parameters<typeof runAdminAction>[0], admin, raw)) ?? null });
+    }
     if (!Object.hasOwn(actions, name)) return fail(404, "Not found");
     const who = await currentUser();
     if (!who) return fail(401, "Sign in again. Nothing was saved", { code: "signin" });
+    // An old tab may still show another shop. Without this, its form would be saved in the shop that is open now
+    const shown = req.headers.get("x-shop");
+    if (shown ? shown !== who.businessId : who.user.role === "admin") return fail(409, "Another shop is open now. Nothing was saved. Load this page again", { code: "shop" });
     const a = actions[name as keyof typeof actions] as Parameters<typeof runAction>[0];
     return NextResponse.json({ data: (await runAction(a, who, raw)) ?? null });
   } catch (e) {

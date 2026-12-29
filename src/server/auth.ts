@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { endAdmin, findAdmin, readAdmin, startAdmin, ADMIN_HOURS, type Admin, type AdminCtx } from "./admin";
 import { checkLocked, loadUser, makeCtx, wrongTry, type Ctx, type User } from "./context";
 import { inBusiness, UserError, type Tx } from "./db";
 import { checkSecret, cleanCode, newToken, sha256 } from "./secrets";
@@ -10,13 +11,25 @@ import { checkSecret, cleanCode, newToken, sha256 } from "./secrets";
  * Two cookies. shop_device says this phone or laptop belongs to a shop, and lasts a year.
  * shop_session says who is using it, and lasts 14 hours. A PIN only works together with a device,
  * so nobody can guess PINs from outside the shop.
+ * The super admin has one cookie of their own, shop_admin, and needs no device. It comes first if both are there.
  */
-const DEVICE = "shop_device", SESSION = "shop_session";
+const DEVICE = "shop_device", SESSION = "shop_session", ADMIN = "shop_admin";
 const SESSION_HOURS = 14, DEVICE_DAYS = 365;
 
-type Found = { businessId: string; user: User; deviceId: string };
+type Found = { businessId: string; user: User; deviceId: string | null };
+
+export const currentAdmin = cache(async (): Promise<Admin | null> => {
+  const secret = (await cookies()).get(ADMIN)?.value;
+  return secret ? findAdmin(secret) : null;
+});
+async function adminInShop(businessId: string, userId: string): Promise<Found | null> {
+  const user = await inBusiness(businessId, (tx) => loadUser(tx, userId));
+  return user && { businessId, user, deviceId: null };
+}
 
 export const currentUser = cache(async (): Promise<Found | null> => {
+  const admin = await currentAdmin();
+  if (admin) return admin.shopId && admin.userId ? adminInShop(admin.shopId, admin.userId) : null;
   const jar = await cookies();
   const s = jar.get(SESSION)?.value, d = jar.get(DEVICE)?.value;
   return s && d ? findSession(s, d) : null;
@@ -32,9 +45,16 @@ export async function findSession(session: string, device: string): Promise<Foun
 /** For pages. Sends people who are not signed in to the sign-in page. */
 export async function read<T>(work: (ctx: Ctx) => Promise<T>, more: { owner?: boolean } = {}): Promise<T> {
   const who = await currentUser();
-  if (!who) redirect("/sign-in");
-  if (more.owner && who.user.role !== "owner") redirect("/");
+  if (!who) redirect((await currentAdmin()) ? "/admin" : "/sign-in");
+  if (more.owner && who.user.role === "worker") redirect("/");
   return inBusiness(who.businessId, (tx) => work(makeCtx(tx, who.businessId, who.user, who.deviceId)));
+}
+
+/** For the super admin's own pages. */
+export async function readAsAdmin<T>(work: (ctx: AdminCtx) => Promise<T>): Promise<T> {
+  const admin = await currentAdmin();
+  if (!admin) redirect("/admin/sign-in");
+  return readAdmin(admin, work);
 }
 
 /** The shop this device belongs to, and the names that can sign in on it. */
@@ -56,6 +76,7 @@ export async function addDevice(tx: Tx, businessId: string, label: string) {
   return { token, id };
 }
 export async function addSession(tx: Tx, businessId: string, userId: string, deviceId: string) {
+  if (!(await tx.one("select active from businesses where id = $1", [businessId])).active) throw new UserError("This shop is switched off. Talk to the person who looks after the app");
   const token = newToken();
   await tx.insert("sessions", { business_id: businessId, user_id: userId, device_id: deviceId, token_hash: sha256(token), expires_at: new Date(Date.now() + SESSION_HOURS * 3_600_000) });
   return token;
@@ -72,7 +93,17 @@ export async function checkUserSecret(tx: Tx, userId: string, secret: string, ki
 
 const opts = (seconds: number) => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: seconds });
 const setDevice = async (t: string) => void (await cookies()).set(DEVICE, t, opts(DEVICE_DAYS * 86_400));
-const setSession = async (t: string) => void (await cookies()).set(SESSION, t, opts(SESSION_HOURS * 3600));
+async function setSession(t: string) {
+  await signOut();
+  (await cookies()).set(SESSION, t, opts(SESSION_HOURS * 3600));
+}
+
+/** From any phone or laptop. It does not add the device to a shop, so no worker can sign in there afterwards. */
+export async function signInAdmin(phone: string, password: string) {
+  const secret = await startAdmin(phone, password);
+  await signOut();
+  (await cookies()).set(ADMIN, secret, opts(ADMIN_HOURS * 3600));
+}
 
 /** Owner, from any device. Signing in here also allows the device. */
 export async function signInOwner(phone: string, password: string, label: string) {
@@ -108,8 +139,12 @@ export async function redeemDeviceCode(code: string) {
 
 export async function signOut() {
   const jar = await cookies();
-  const s = jar.get(SESSION)?.value;
-  const who = await currentUser();
-  if (s && who) await inBusiness(who.businessId, (tx) => tx.many("update sessions set ended_at = now() where token_hash = $1", [sha256(s)]));
-  jar.delete(SESSION);
+  const a = jar.get(ADMIN)?.value, s = jar.get(SESSION)?.value, d = jar.get(DEVICE)?.value;
+  if (a) {
+    await endAdmin(a);
+    jar.delete(ADMIN);
+  }
+  const who = s && d && (await findSession(s, d));
+  if (who) await inBusiness(who.businessId, (tx) => tx.many("update sessions set ended_at = now() where token_hash = $1", [sha256(s)]));
+  if (s) jar.delete(SESSION);
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts the app on Google Cloud. Needs only gcloud and git. Every step can be run again safely.
-#   PROJECT=my-project ACCOUNT=me@gmail.com ./ops/cloud.sh check|setup|secrets|release|backup|owner|password|alerts
-# `secrets`, `owner` and `password` ask for passwords: a person runs them in their own terminal window.
+#   PROJECT=my-project ACCOUNT=me@gmail.com ./ops/cloud.sh check|setup|secrets|release|admin|backup|owner|password|alerts
+# `secrets`, `admin`, `owner` and `password` ask for passwords: a person runs them in their own terminal window.
 # Written for the old bash that Macs have (3.2). The order and the reasons are in docs/DEPLOY.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -158,9 +158,21 @@ owner_job() {
   run_job shop-owner
 }
 ask() { printf '%s: ' "$1" >&2; IFS= read -r answer; [ -n "$answer" ] || stop "Nothing was typed"; }
-ask_password() {
-  ask_hidden "New password for signing in, at least 8 letters or digits"
-  [ "${#answer}" -ge 8 ] || stop "That is shorter than 8"
+ask_password() { # at least this many letters
+  ask_hidden "New password for signing in, at least $1 letters or digits"
+  [ "${#answer}" -ge "$1" ] || stop "That is shorter than $1"
+}
+
+# The super admin opens shops and can work in all of them. The same phone number again sets a new password
+admin() {
+  [ -t 0 ] || stop "Run this one yourself, in a terminal window. It asks for a password"
+  local name phone
+  ask "Your name"; name="$answer"
+  ask "Your phone number, 10 digits"; phone="$answer"
+  echo "This password opens every shop. Use one that you use nowhere else." >&2
+  ask_password 12
+  printf '%s\n' admin "" "" "$name" "$phone" "$answer" "" | owner_job
+  echo "Ready. Sign in with $phone at $(gcloud run services describe shop-app --region $REGION --format='value(status.url)')/admin"
 }
 
 owner() {
@@ -170,7 +182,7 @@ owner() {
   ask "State code, the first two digits of the GST number (07 is Delhi)"; state="$answer"
   ask "Owner's name"; name="$answer"
   ask "Owner's phone number, 10 digits"; phone="$answer"
-  ask_password; password="$answer"
+  ask_password 8; password="$answer"
   ask_hidden "PIN for quick sign-in and approvals, 4 to 6 digits"
   [[ "$answer" =~ ^[0-9]{4,6}$ ]] || stop "The PIN must be 4 to 6 digits"
   printf '%s\n' create "$shop" "$state" "$name" "$phone" "$password" "$answer" | owner_job
@@ -180,7 +192,7 @@ password() {
   [ -t 0 ] || stop "Run this one yourself, in a terminal window. It asks for a password"
   local phone
   ask "Owner's phone number, 10 digits"; phone="$answer"
-  ask_password
+  ask_password 8
   printf '%s\n' password "" "" "" "$phone" "$answer" "" | owner_job
   echo "The new password works now"
 }
@@ -208,6 +220,6 @@ alerts() {
 }
 
 case "${1:-}" in
-  check | setup | secrets | release | backup | owner | password | alerts) "$@" ;;
-  *) stop "Use check, setup, secrets, release, backup, owner, password or alerts" ;;
+  check | setup | secrets | release | admin | backup | owner | password | alerts) "$@" ;;
+  *) stop "Use check, setup, secrets, release, admin, backup, owner, password or alerts" ;;
 esac

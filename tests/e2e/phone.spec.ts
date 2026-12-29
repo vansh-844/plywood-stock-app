@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { matches, openCustomer, openItem, owner } from "./help";
+import { matches, openCustomer, openItem, owner, superAdmin } from "./help";
 
 test("a sale on a phone: a cut size, a new customer and part credit", async ({ page }) => {
   await owner(page, 21);
@@ -78,5 +78,15 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   const customer = await first("/customers", "/customers"), item = await first("/stock", "/stock"), bill = await first("/bills", "/bills"), goods = await first("/stock/goods-in", "/stock/goods-in"), supplier = await first("/stock/goods-in", "/suppliers");
   for (const path of ["/", "/bills", bill, `${bill}/return`, "/customers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", supplier, "/stock", "/stock/new", item, `${item}/edit`, "/stock/goods-in", "/stock/goods-in/new", goods,
     "/today", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
+
+  await page.context().clearCookies();
+  await check(page, "/admin/sign-in");
+  await superAdmin(page);
+  const shop = (await page.getByRole("link", { name: /^Manage/ }).first().getAttribute("href"))!;
+  for (const path of ["/admin", "/admin/shops/new", shop, `${shop}?new=1`, "/admin/me"]) await check(page, path);
+  await page.goto(shop);
+  await page.getByRole("button", { name: "Work in this shop" }).tap();
+  await expect(page.getByRole("link", { name: "← All shops" })).toBeVisible();
+  for (const path of ["/", "/today", "/settings"]) await check(page, path);
   expect(faults).toEqual([]);
 });

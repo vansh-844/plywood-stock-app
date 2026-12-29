@@ -14,6 +14,13 @@ export async function owner(page: Page, shop: number) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("link", { name: "Malik ji" })).toBeVisible();
 }
+export async function superAdmin(page: Page, password = "demo-admin-1234") {
+  await page.goto("/admin/sign-in");
+  await page.getByLabel("Phone number").fill(phoneOf(0));
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "All shops" })).toBeVisible();
+}
 /** Signs the current person out and a worker in, on the same device. */
 export async function worker(page: Page, name = "Suresh", pin = "1234") {
   await page.goto("/settings");

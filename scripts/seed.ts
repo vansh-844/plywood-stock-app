@@ -1,6 +1,7 @@
 /**
  * Fills a database with a made-up shop to try the app and for the browser tests.
  *   npm run db:seed
+ * Super admin (/admin): phone 9000000000, password demo-admin-1234.
  * Owner: phone 9000000001, password demo-1234, PIN 9999. Workers: Suresh 1234, Mohan 5678.
  */
 import { randomUUID } from "node:crypto";
@@ -10,8 +11,9 @@ import { addDays, today } from "@/lib/dates";
 import { actions, type Actions } from "@/server/actions";
 import { loadUser, makeCtx } from "@/server/context";
 import { closePool, inBusiness, Tx } from "@/server/db";
-import { createBusiness } from "@/server/setup";
+import { createBusiness, saveAdmin } from "@/server/setup";
 
+export const DEMO_ADMIN = { name: "Asha", phone: "9000000000", password: "demo-admin-1234" };
 export const DEMO = { phone: "9000000001", password: "demo-1234", pin: "9999" };
 type Out<K extends keyof Actions> = Awaited<ReturnType<Actions[K]["run"]>>;
 
@@ -21,6 +23,7 @@ export async function seed(adminUrl: string, phone = DEMO.phone) {
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   if ((await admin.query("select 1 from users where phone = $1", [phone])).rowCount) return void (await admin.end(), console.log("The demo shop is already there"));
+  await saveAdmin(new Tx(admin as never), DEMO_ADMIN);
   const { businessId, ownerId } = await createBusiness(new Tx(admin as never), { name: "Demo Ply and Hardware", stateCode: "07", ownerName: "Malik ji", ...DEMO, phone });
   await admin.end();
 

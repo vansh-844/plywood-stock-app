@@ -33,6 +33,15 @@ The menu asks `/api/pulse` every 20 seconds. When the number changes, the page r
 
 The setting is per transaction (`set_config(…, true)`), so it works through a transaction-mode pooler, where connections are shared.
 
+## The super admin
+
+Opens new shops, gives owners a new password, switches a shop off, and works inside any shop with the owner's rights. `/admin`, `src/server/admin.ts`, `db/migrations/0003_super_admin.sql`.
+
+- **No right across shops.** Super admins and their sign-ins are in `admins` and `admin_sessions`, which `shop_app` cannot read or write. It can only call the `admin_*` functions. Each takes the hash of the super admin's cookie and stops if that sign-in is not real, so a mistake in a shop's page cannot reach another shop.
+- **Inside a shop** the super admin is a row in that shop's `users` with role `admin`, named "Asha (super admin)". All the usual rules and policies apply, and only the open shop's rows show. Every bill, payment and change carries that name. The row has no password or PIN, and the app's login cannot make one. `isOwner(ctx)` is true for it, so check that and never `role === "owner"`.
+- **One open shop per sign-in**, kept in `admin_sessions.open_shop`. An old tab can still show another shop, so each save sends the shop its page shows (`x-shop`), and the server refuses if another one is open. The menu's 20-second check starts such a tab again.
+- **Switched off** (`businesses.active`): sign-ins of that shop stop working at once and new ones are refused. Nothing is deleted, and the super admin can still open it.
+
 ## History and totals
 
 | Kept total | History it always equals | Kept by |
@@ -44,10 +53,11 @@ The setting is per transaction (`set_config(…, true)`), so it works through a 
 
 ## Signing in
 
-Two cookies. `shop_device` (one year) says a phone belongs to a shop. `shop_session` (14 hours) says who is using it. Both hold random tokens, and the database keeps only their hashes.
+Two cookies for a shop. `shop_device` (one year) says a phone belongs to a shop. `shop_session` (14 hours) says who is using it. Both hold random tokens, and the database keeps only their hashes.
 
 - Owner: phone number and password, from anywhere. This also adds the device.
 - Workers: name and PIN, only on an added device. A device is added with a one-time code from the owner, good for 15 minutes.
+- Super admin: phone number and password, only at `/admin/sign-in`, from anywhere. A cookie of its own, `shop_admin` (14 hours). It adds no device, and it ends any other sign-in in that browser. The try is counted before the password is checked, so many tries at once do not get past the limit. The first one is made with `ops/cloud.sh admin`, never from a web page.
 - Five wrong tries lock that person for 15 minutes.
 
 This is small code of our own (`auth.ts`, `secrets.ts`), because ready-made login libraries are built around email and do not know a shared counter laptop with PINs. Passwords and PINs are hashed with scrypt.

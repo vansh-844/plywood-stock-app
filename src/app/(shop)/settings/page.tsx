@@ -17,13 +17,14 @@ const PLACES = [
 
 export default async function Page() {
   const { user, owner, backup } = await read(async (ctx) => ({ user: ctx.user, owner: isOwner(ctx), backup: isOwner(ctx) ? await lastBackup(ctx) : null }));
+  const admin = user.role === "admin", places = admin ? PLACES.filter(([href]) => href !== "/settings/me") : PLACES;
   return (
     <div className="mx-auto w-full max-w-xl space-y-4">
-      <Head title={user.name} sub={owner ? "Owner" : "Worker"} />
-      {owner ? <div className="list">{PLACES.map(([href, name, about]) => <Link key={href} href={href} className="row"><span className="flex-1"><span className="block font-medium">{name}</span><span className="hint block">{about}</span></span><span aria-hidden className="text-muted">→</span></Link>)}</div>
+      <Head title={user.name} sub={admin ? "You can do everything the owner can. The history shows it was you" : owner ? "Owner" : "Worker"} />
+      {owner ? <div className="list">{places.map(([href, name, about]) => <Link key={href} href={href} className="row"><span className="flex-1"><span className="block font-medium">{name}</span><span className="hint block">{about}</span></span><span aria-hidden className="text-muted">→</span></Link>)}</div>
         : <div className="card"><p>You can give up to {pct(user.max_discount_bp)} discount{user.max_credit_per_bill !== null && ` and ${inr(user.max_credit_per_bill)} credit on one bill`}. Above that, the owner says yes first.</p><p className="hint mt-2">Forgot your PIN? The owner can set a new one.</p></div>}
       {owner && <p className="hint">{backup ? `Last backup: ${showTime(backup.at)}` : "No backup has been made yet"}</p>}
-      <SignOut />
+      <SignOut to={admin ? "/admin/sign-in" : "/sign-in"} />
     </div>
   );
 }
