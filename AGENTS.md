@@ -63,6 +63,7 @@ src/server/           Database, sign-in, queries for pages, PDFs, GST file
 src/server/actions/   Every change the app can make, listed in index.ts
 src/app/(shop)/       One folder per page. The page reads, a client part next to it does the typing
 src/app/admin/        The super admin's pages: all shops, new shop, owners. src/server/admin.ts does the work
+src/proxy.ts          Which address shows which pages, when the app has two. Rules in src/lib/hosts.ts
 src/app/api/          do/[name] runs an action, files/ gives PDFs and Excel, pulse/ is the menu's number
 src/ui/               Shared parts of screens
 scripts/  ops/        Migrate, demo data, new shop, book check. Backup and restore

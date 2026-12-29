@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { publicHost, sideOf } from "@/lib/hosts";
 import { actions } from "@/server/actions";
 import { adminActions, runAdminAction } from "@/server/admin";
 import { currentAdmin, currentUser, signInAdmin, signInOwner, signInPin, signOut, redeemDeviceCode } from "@/server/auth";
@@ -25,18 +26,26 @@ const open: Record<string, (raw: unknown) => Promise<unknown>> = {
   signOut: () => signOut(),
 };
 
+/** With two addresses, each does only its own sign-in, and the shops' address nothing across shops. */
+function notHere(req: NextRequest, name: string): boolean {
+  const side = sideOf(publicHost(req.headers), { SHOP_HOST: process.env.SHOP_HOST, ADMIN_HOST: process.env.ADMIN_HOST });
+  if (side === "shop") return name === "signInAdmin" || Object.hasOwn(adminActions, name);
+  return side === "admin" && ["signInOwner", "signInPin", "addThisDevice"].includes(name);
+}
+
 /** Only our own pages may call this. Together with SameSite cookies this stops other sites acting as the user. */
 function fromOurPage(req: NextRequest): boolean {
   const site = req.headers.get("sec-fetch-site");
   if (site) return site === "same-origin";
   const origin = req.headers.get("origin");
-  return !!origin && new URL(origin).host === (req.headers.get("x-forwarded-host") ?? req.headers.get("host"));
+  return !!origin && new URL(origin).host === publicHost(req.headers);
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   const fail = (status: number, error: string, more: object = {}) => NextResponse.json({ error, ...more }, { status });
   if (!fromOurPage(req) || !req.headers.get("content-type")?.startsWith("application/json")) return fail(403, "Not allowed");
+  if (notHere(req, name)) return fail(404, "Not found");
   let raw: unknown;
   try {
     raw = await req.json();

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the app on Google Cloud. Needs only gcloud and git. Every step can be run again safely.
 #   PROJECT=my-project ACCOUNT=me@gmail.com ./ops/cloud.sh check|setup|secrets|release|admin|backup|owner|password|alerts
+#   … ./ops/cloud.sh domain|addresses SHOP-NAME ADMIN-NAME      our own domain. Only `domain` also needs Node and a Cloudflare sign-in
 # `secrets`, `admin`, `owner` and `password` ask for passwords: a person runs them in their own terminal window.
 # Written for the old bash that Macs have (3.2). The order and the reasons are in docs/DEPLOY.md.
 set -euo pipefail
@@ -142,7 +143,7 @@ release() {
   job shop-books "$REPO/tools:$version" "$admin" --command=npm --args=run,books --max-retries=1
   backup
   url="$(gcloud run services describe shop-app --region $REGION --format='value(status.url)')"
-  curl -fsS -o /dev/null --retry 3 "$url/sign-in" || stop "The app is up but its sign-in page does not open: $url"
+  curl -fsSL -o /dev/null --retry 3 "$url/sign-in" || stop "The app is up but its sign-in page does not open: $url"
   say "Online: $url"
 }
 
@@ -172,7 +173,8 @@ admin() {
   echo "This password opens every shop. Use one that you use nowhere else." >&2
   ask_password 12
   printf '%s\n' admin "" "" "$name" "$phone" "$answer" "" | owner_job
-  echo "Ready. Sign in with $phone at $(gcloud run services describe shop-app --region $REGION --format='value(status.url)')/admin"
+  local at; at="$(gcloud run services describe shop-app --region $REGION --format=json | grep -A1 '"name": "ADMIN_HOST"' | sed -n 's/.*"value": "\(.*\)".*/https:\/\/\1/p')"
+  echo "Ready. Sign in with $phone at ${at:-$(gcloud run services describe shop-app --region $REGION --format='value(status.url)')}/admin"
 }
 
 owner() {
@@ -195,6 +197,40 @@ password() {
   ask_password 8
   printf '%s\n' password "" "" "" "$phone" "$answer" "" | owner_job
   echo "The new password works now"
+}
+
+two_names() {
+  local n
+  for n in "${1:-}" "${2:-}"; do [[ "$n" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "Give two names: the shops' address, then the super admin's. For example portal.example.org super.example.org"; done
+  [ "$1" != "$2" ] || stop "The two names must be different"
+}
+opens() { local n; for n in "$@"; do curl -fsSL -o /dev/null --retry 20 --retry-delay 10 --retry-all-errors "https://$n/sign-in" || stop "https://$n does not open yet. Run this again in a few minutes"; done; }
+# Puts ops/cloudflare/worker.js in front of the app at both names. Cloudflare makes the DNS records and certificates
+domain() {
+  two_names "$@"; check
+  local host dir; host="$(gcloud run services describe shop-app --region $REGION --format='value(status.url)')"; host="${host#https://}"
+  dir="$(mktemp -d)"
+  cat > "$dir/wrangler.json" <<J
+{"name":"shop-app","main":"$PWD/ops/cloudflare/worker.js","compatibility_date":"2026-12-01","workers_dev":false,"preview_urls":false,
+ "vars":{"APP_HOST":"$host"},"routes":[{"pattern":"$1","custom_domain":true},{"pattern":"$2","custom_domain":true}]}
+J
+  npx --yes wrangler@4.177.0 deploy --config "$dir/wrangler.json"
+  rm -r "$dir"
+  say "Waiting until both open"
+  opens "$1" "$2"
+  echo "Both open. Everything still works at the old address too, until: ./ops/cloud.sh addresses $1 $2"
+}
+# From now on each name shows its own pages, and the old address sends people to them. Everyone signs in again
+addresses() {
+  if [ "${1:-}" = off ]; then
+    gcloud run services update shop-app --region $REGION --remove-env-vars SHOP_HOST,ADMIN_HOST
+    echo "Every address shows everything again"; return 0
+  fi
+  two_names "$@"; check
+  opens "$1" "$2"
+  gcloud run services update shop-app --region $REGION --update-env-vars "SHOP_HOST=$1,ADMIN_HOST=$2"
+  opens "$1" "$2"
+  echo "Shops: https://$1   Super admin: https://$2"
 }
 
 api() { printf 'Authorization: Bearer %s' "$(gcloud auth print-access-token)" | curl -fsS -H @- -H 'Content-Type: application/json' "$@"; }
@@ -220,6 +256,6 @@ alerts() {
 }
 
 case "${1:-}" in
-  check | setup | secrets | release | admin | backup | owner | password | alerts) "$@" ;;
-  *) stop "Use check, setup, secrets, release, admin, backup, owner, password or alerts" ;;
+  check | setup | secrets | release | admin | backup | owner | password | alerts | domain | addresses) "$@" ;;
+  *) stop "Use check, setup, secrets, release, admin, backup, owner, password, alerts, domain or addresses" ;;
 esac

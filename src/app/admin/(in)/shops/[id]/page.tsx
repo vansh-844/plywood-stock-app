@@ -17,10 +17,11 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/s
     return { shop, people: shop ? await owners(ctx, shop.id) : [] };
   });
   if (!shop) notFound();
+  const { SHOP_HOST, ADMIN_HOST } = process.env, at = SHOP_HOST && ADMIN_HOST ? ` at ${SHOP_HOST}` : "";
   return (
     <>
       <Head title={shop.name} sub={STATES[shop.stateCode]} back="/admin">{!shop.active && <span className="tag tag-warn">Switched off</span>}</Head>
-      {isNew && <p role="status" className="good">The shop is ready. {people[0]?.name} can sign in now with their phone number and password. Next, fill in the shop details for the bills.</p>}
+      {isNew && <p role="status" className="good">The shop is ready. {people[0]?.name} can sign in now{at} with their phone number and password. Next, fill in the shop details for the bills.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <OpenShop id={shop.id} name={shop.name} look="btn btn-main">Work in this shop</OpenShop>
         <OpenShop id={shop.id} name={shop.name} look="btn" to="/settings/shop">Shop details</OpenShop>

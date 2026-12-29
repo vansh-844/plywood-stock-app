@@ -36,6 +36,9 @@ gcloud auth login $ACCOUNT
 | 5 | `./ops/cloud.sh alerts` | anyone, or an agent | Emails `ACCOUNT` when the app does not open |
 | Every week | `./ops/cloud.sh backup` | anyone, or an agent | Makes a backup and checks that every balance and count adds up |
 
+| Once | `./ops/cloud.sh domain SHOPS-NAME ADMIN-NAME` | whoever is signed in to Cloudflare on this computer | Puts both names of our own domain in front of the app. See below |
+| Once | `./ops/cloud.sh addresses SHOPS-NAME ADMIN-NAME` | anyone, or an agent | Gives each name its own pages. `addresses off` undoes it |
+
 Each can be run again safely.
 
 **Passwords.** Never in a chat, a command or a file. Steps 2 and 4 (and `owner` and `password`) refuse to run without a person at the keyboard. An agent must not ask for the values, nor read the secrets back. The app's own database login gets a random password that nobody sees. What is typed in step 4 is kept as a secret only until the job has read it.
@@ -47,6 +50,18 @@ Each can be run again safely.
 The owner's Today page warns when the last backup is over 7 days old, and Settings shows its time.
 
 **What can be lost.** Everything since the last backup. On Supabase's free plan that is the last time someone ran `backup` or `release`. On the Pro plan Supabase also makes its own copy every day, so at most about a day.
+
+## Our own domain
+
+Two names: one for owners and workers, one for the super admin. They are settings of the service (`SHOP_HOST`, `ADMIN_HOST`), not in the code. `src/lib/hosts.ts` has the rules.
+
+The domain is at Cloudflare. `ops/cloudflare/worker.js`, a small Cloudflare Worker, stands at both names and passes each visit to Cloud Run. Cloud Run's own domain mapping is not offered in Mumbai. The free plan allows 100,000 requests a day. An open screen asks for its number three times a minute, so ten devices open for twelve hours use about 22,000. Past the limit, Cloudflare shows an error until midnight UTC.
+
+1. `npx wrangler@4.177.0 login`, by the person whose Cloudflare account has the domain. It opens the browser. This part needs Node.
+2. `./ops/cloud.sh domain …`. Nothing changes for anyone yet: the old address and both new ones show everything.
+3. Try both names. Then `./ops/cloud.sh addresses …`, when the shop is not busy. **Everyone signs in again, and each worker's phone or laptop is added again**, because a sign-in belongs to one address.
+
+After that the address from Google only sends people on to the new names. It must stay, because the Worker uses it. The alert still checks it and follows it to the shops' name, so it also notices when the domain fails. Later releases keep the names.
 
 ## 2. Before the first real bill
 
@@ -85,4 +100,4 @@ Then run steps 2 and 3 above with the new database. The work done since that bac
 
 A worker: the owner sets a new PIN under People and phones. The owner: the super admin sets a new password at `/admin`, under Manage. The super admin: `./ops/cloud.sh admin` again with the same phone number, in their own terminal. It sets the new password and signs them out everywhere.
 
-Sources, read in December 2026: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts).
+Sources, read in December 2026: [Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Cloud Run domain mapping](https://docs.cloud.google.com/run/docs/mapping-custom-domains), [uptime checks and redirects](https://docs.cloud.google.com/monitoring/uptime-checks), [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase Data API](https://supabase.com/docs/guides/database/hardening-data-api), [Supabase prices](https://supabase.com/pricing), [Cloud Build accounts](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts).

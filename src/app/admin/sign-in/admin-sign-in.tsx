@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Field, Problem } from "@/ui/bits";
 import { call, useCall } from "@/ui/call";
 
-export function AdminSignIn() {
+export function AdminSignIn({ shopSignIn }: { shopSignIn: string }) {
   const [phone, setPhone] = useState(""), [password, setPassword] = useState("");
   const { busy, error, run } = useCall();
   return (
@@ -21,7 +21,7 @@ export function AdminSignIn() {
         <Problem error={error} />
         <button className="btn btn-main w-full" disabled={busy}>{busy ? "Checking" : "Sign in"}</button>
       </form>
-      <div className="flex justify-center"><Link className="link" href="/sign-in">I work in a shop</Link></div>
+      <div className="flex justify-center"><Link className="link" href={shopSignIn}>I work in a shop</Link></div>
     </>
   );
 }
