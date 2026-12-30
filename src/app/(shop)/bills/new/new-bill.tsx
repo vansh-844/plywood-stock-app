@@ -7,7 +7,7 @@ import { overLimit } from "@/lib/block";
 import { emptyDraft, hadDiscount, isEmpty, newLine, readDraft, toBill, workOut, type Draft, type DraftLine, type DraftPay } from "@/lib/draft";
 import { STATES } from "@/lib/gst";
 import { count, METHOD_NAME, METHODS, rateUnit, type Method } from "@/lib/labels";
-import { inr, rupees } from "@/lib/money";
+import { inr, rupees, toInput } from "@/lib/money";
 import type { SavedBill } from "@/server/actions/bills";
 import type { Customer, Driver, Held, Item, Shop, Size } from "@/server/queries";
 import { Answer, Field, Finish, H2, Head, More, Note, Problem, Words } from "@/ui/bits";
@@ -20,6 +20,7 @@ import { Avatar, goodsIcon, Icon, Pic } from "@/ui/icons";
 import { ItemPicker } from "@/ui/items";
 import { CustomerForm, owesText, PersonPicker, PinBox, type Person } from "@/ui/people";
 import { useStored } from "@/ui/stored";
+import { LastPaid, useLastPrices } from "./last-price";
 import { LineEditor } from "./line-editor";
 
 type Props = {
@@ -56,6 +57,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
   const place = home !== shop.stateCode && !d.atShop ? home : shop.stateCode;
   const w = workOut(d, byId, place !== shop.stateCode);
   const total = w.bill?.total ?? 0;
+  const lastPrices = useLastPrices(d.customerId);
   // Over the credit limit already, or only once it is known how much of this bill goes on credit
   const over = customer && (overLimit(customer, 0) ?? (w.chosen ? overLimit(customer, w.credit) : null)), stop = !!over && !d.approvalId;
   const wholesale = d.saleType === "wholesale", oneWord = wholesale ? "party" : "customer";
@@ -203,6 +205,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
               const item = l.item, bad = lineError(i), key = l.line.key;
               const open = () => item && setEdit({ item: item as Item, line: l.line, isNew: false });
               const note = <>{bad && <span className="bad">{bad}</span>}{l.short ? <span className="bad">{l.short}</span> : l.size && <span className="hint block">{count(l.size.qty, item!.word)} in stock</span>}</>;
+              const last = item ? lastPrices[item.id] : undefined;
               const facts = [l.sizeText, l.detail].filter(Boolean).join(", ");
               const cutNote = l.line.cut && !l.problem ? (l.size ? `Cut from ${count(l.stockQty, item!.word)}` : "Made to order") : "";
               return (
@@ -214,6 +217,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
                       <span className="hint block">{item ? count(l.qty, item.word) : ""}{facts && `, ${facts}`}</span>
                       {cutNote && <span className="hint block">{cutNote}</span>}
                       {note}
+                      <LastPaid last={last} rate={l.rate} today={today} />
                     </span>
                     <span className="num amount">{inr(l.net)}</span>
                   </button>
@@ -225,6 +229,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
                         {item?.unit === "sqft" ? <button type="button" onClick={open} className="block py-0.5 text-left text-[14.5px] leading-snug text-muted underline underline-offset-[3px]">{facts || "Choose the size"}{cutNote && `. ${cutNote}`}</button>
                           : <span className="hint block">{item && `per ${rateUnit(item.unit, item.word)}`}</span>}
                         {note}
+                        <LastPaid last={last} rate={l.rate} today={today} onUse={() => setLine(key, { rate: toInput(last!.rate) })} />
                       </span>
                     </span>
                     <Num id={`qty-${key}`} aria-label={`Count of ${item?.name}`} bad={!!bad && !l.qty} value={l.line.qty} onChange={(e) => setLine(key, { qty: e.target.value })} className="field-small text-center"
@@ -245,7 +250,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
         {heldList}
         {n > 0 && (
           <div className="bar md:hidden">
-            <button type="button" className="btn btn-main justify-between" onClick={() => (setTried(true), w.ready && (setTried(false), setStep("pay"), window.scrollTo(0, 0)))}>
+            <button type="button" className="btn btn-main justify-between" onClick={() => (setTried(true), (w.ready || (n > 0 && w.lines.every((l) => !l.problem))) && (setTried(false), setStep("pay"), window.scrollTo(0, 0)))}>
               <span>{count(n, "item")}, {inr(total)}</span>{" "}<span className="flex items-center gap-1.5">Payment<Icon name="next" size={18} weight={2.2} /></span>
             </button>
           </div>
@@ -302,16 +307,26 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
             </Field>
           )}
 
+          <More title="Freight and other charges" open={!!(d.freight || d.other.amount)}>
+            <Field label="Freight" hint="Added to the total, with no GST on it"><Rupees value={d.freight} placeholder="0" bad={!!w.chargeProblem && !!d.freight && !w.freight && tried} onChange={(e) => set({ freight: e.target.value })} /></Field>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Other charge"><Rupees value={d.other.amount} placeholder="0" onChange={(e) => set({ other: { ...d.other, amount: e.target.value } })} /></Field>
+              <Field label="What for"><input className="field" value={d.other.what} maxLength={40} placeholder="Loading" onChange={(e) => set({ other: { ...d.other, what: e.target.value } })} /></Field>
+            </div>
+          </More>
           <dl className="tray totals">
             <dt>Items</dt><dd>{rupees(w.lines.reduce((a, l) => a + l.net, 0), true)}</dd>
             <div className="col-span-2"><GstBox modes={GST_MODES} value={d.gst} bad={!!w.gstProblem && tried} onChange={(gst) => set({ gst })} /></div>
             {w.bill && <>
               {d.gst.mode === "none" ? null : w.bill.igst > 0 ? <><dt>IGST</dt><dd>{rupees(w.bill.igst, true)}</dd></> : <><dt>CGST + SGST</dt><dd>{rupees(w.bill.cgst + w.bill.sgst, true)}</dd></>}
+              {w.freight > 0 && <><dt>Freight</dt><dd>{rupees(w.freight, true)}</dd></>}
+              {w.other > 0 && <><dt className="break-words">{d.other.what || "Other charge"}</dt><dd>{rupees(w.other, true)}</dd></>}
               {w.bill.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-muted">{rupees(w.bill.roundOff, true)}</dd></>}
             </>}
             <dt className="sum">Total</dt><dd className="sum" data-testid="total">{inr(total)}</dd>
           </dl>
           {tried && w.gstProblem && <Problem>{w.gstProblem}</Problem>}
+          {tried && w.chargeProblem && <Problem>{w.chargeProblem}</Problem>}
 
           <fieldset className="min-w-0 space-y-3">
             <legend className="label">How do they pay?</legend>
@@ -349,7 +364,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
             <DeliveryFields value={d.delivery} onChange={(delivery) => set({ delivery })} drivers={drivers} />
           </More>
           {!ask && <Problem error={error} />}
-          {tried && !w.ready && !w.gstProblem && <Problem>{n ? "Fix the lines marked in orange" : "Add an item first"}</Problem>}
+          {tried && !w.ready && !w.gstProblem && !w.chargeProblem && <Problem>{n ? "Fix the lines marked in orange" : "Add an item first"}</Problem>}
           <div className="bar flex-col lg:mt-auto">
             <button type="button" className="btn btn-main min-h-[60px] flex-none" onClick={() => save()} disabled={busy}>{stop && !busy && <Icon name="lock" size={19} />}{busy ? "Saving" : stop ? (owner ? "Allow and save" : "Request override") : `Save bill, ${inr(total)}`}</button>
             <p className="hint text-center max-md:hidden">Ctrl + Enter saves too</p>
@@ -357,7 +372,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
         </div>
       </aside>
 
-      {edit && <LineEditor key={edit.line.key} item={edit.item} start={edit.line} isNew={edit.isNew} onClose={() => setEdit(null)}
+      {edit && <LineEditor key={edit.line.key} item={edit.item} start={edit.line} isNew={edit.isNew} last={lastPrices[edit.item.id]} today={today} onClose={() => setEdit(null)}
         onRemove={() => (removeLine(edit.line.key), setEdit(null))}
         onSave={(l) => (set({ lines: edit.isNew ? [...d.lines, l] : d.lines.map((x) => (x.key === l.key ? l : x)) }), setEdit(null))} />}
       {sure === "clear" && <Confirm title="Clear everything on this bill?" button="Clear the bill" onYes={reset} onClose={() => setSure(null)} />}

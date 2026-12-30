@@ -51,7 +51,7 @@ Opens new shops, gives owners a new password, switches a shop off, and works ins
 | `customers.balance` | sum of `customer_entries.amount` | trigger |
 | `suppliers.balance` | sum of `supplier_entries.amount` | trigger |
 
-`npm run books` checks these, the bill numbers and the bill totals for all shops. Tests run it after every group.
+Changes without money are rows in `adjustments`, each with its entry in one or both accounts. `npm run books` checks these, the bill numbers and the bill totals for all shops. Tests run it after every group.
 
 ## Signing in
 

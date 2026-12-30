@@ -3,7 +3,7 @@
  * the real one, so they cannot disagree. No database, no dates, no side effects.
  *
  * Order: size x count x rate -> line discount -> share of the bill discount -> tax -> rupee rounding.
- * Tax is worked out per line in paise. Only the final total is rounded to a rupee.
+ * Freight and other charges are added after tax. Tax is worked out per line in paise. Only the final total is rounded to a rupee.
  */
 import { GST_RATES } from "./gst";
 import { divRound } from "./money";
@@ -50,6 +50,8 @@ export type BillResult = {
   cgst: number;
   sgst: number;
   igst: number;
+  /** freight and the like, added after GST with none on it */
+  charges: number;
   roundOff: number;
   total: number;
   /** everything given away against normal rates, in hundredths of a percent, rounded up */
@@ -109,7 +111,7 @@ export function toRupee(paise: number): number {
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 
 /** Throws only on a discount larger than what it is taken from, or on GST larger than the goods. */
-export function calcBill(input: { lines: LineInput[]; billDiscount: number; interState: boolean; gst?: Gst }): BillResult {
+export function calcBill(input: { lines: LineInput[]; billDiscount: number; interState: boolean; gst?: Gst; charges?: number }): BillResult {
   const gross = input.lines.map((l) => lineGross(l, l.rate));
   const net = input.lines.map((l, i) => {
     if (l.discount > gross[i]) throw new RangeError("line discount");
@@ -143,7 +145,7 @@ export function calcBill(input: { lines: LineInput[]; billDiscount: number; inte
     igst: sum(lines, (l) => l.igst),
   };
   const exact = t.taxable + t.cgst + t.sgst + t.igst;
-  const total = toRupee(exact);
+  const charges = input.charges ?? 0, total = toRupee(exact + charges);
 
   // Against normal rates. Charging more on one line does not hide a cut on another.
   const list = input.lines.map((l) => lineGross(l, l.listRate));
@@ -151,7 +153,7 @@ export function calcBill(input: { lines: LineInput[]; billDiscount: number; inte
   const given = sum(list.map((x, i) => Math.max(0, x - gross[i])), (x) => x) + t.lineDiscount + t.billDiscount;
   const discountBp = base ? Math.ceil((given * 10_000) / base) : 0;
 
-  return { lines, ...t, roundOff: total - exact, total, discountBp };
+  return { lines, ...t, charges, roundOff: total - exact - charges, total, discountBp };
 }
 
 /** Value of returning `qty` more when `before` already came back. A full return adds up exactly. */

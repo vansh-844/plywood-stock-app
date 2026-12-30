@@ -17,7 +17,7 @@ const add = (a: Tax, b: Tax, sign = 1) => {
 type DocRow = Tax & { gstin: string | null; name: string; number: string; day: string; total: number; place: string; rate: number; billNumber: string; billDay: string };
 export type GstReport = {
   shop: { name: string; gstin: string | null }; month: string;
-  sales: Tax & { bills: number; total: number }; returns: Tax & { notes: number; total: number };
+  sales: Tax & { bills: number; total: number; /** freight and other charges, in the total without GST */ charges: number }; returns: Tax & { notes: number; total: number };
   b2b: DocRow[]; b2cl: DocRow[]; b2cs: (Tax & { place: string; interState: boolean; rate: number })[]; cdnr: DocRow[]; cdnur: DocRow[];
   hsn: (Tax & { group: "B2B" | "B2C"; hsn: string; uqc: string; rate: number; qty: number })[];
   docs: { what: string; from: string; to: string; total: number; cancelled: number }[];
@@ -29,18 +29,18 @@ export async function gstReport(ctx: Ctx, month: string): Promise<GstReport> {
   const from = `${month}-01`;
   const where = "date_trunc('month', %d) = $1::date";
   const lines = await ctx.tx.many(
-    `select 1 as sign, b.id as doc, b.number, b.bill_date as day, b.total, b.number as "billNumber", b.bill_date as "billDay", b.total as "billTotal", b.customer_gstin as gstin, b.customer_name as name,
+    `select 1 as sign, b.id as doc, b.number, b.bill_date as day, b.total, b.number as "billNumber", b.bill_date as "billDay", b.total as "billTotal", b.freight + b.other_charge as charges, b.customer_gstin as gstin, b.customer_name as name,
        b.place_state as place, b.inter_state as inter, i.gst_bp as rate, i.hsn, i.uqc, i.name as item, i.unit, i.dim_unit as "dimUnit", i.length, i.width, i.qty, i.taxable, i.igst, i.cgst, i.sgst
        from bills b join bill_items i on i.bill_id = b.id where b.status = 'ok' and ${where.replace("%d", "b.bill_date")}
      union all
-     select -1, n.id, n.number, n.note_date, n.total, b.number, b.bill_date, b.total, b.customer_gstin, b.customer_name,
+     select -1, n.id, n.number, n.note_date, n.total, b.number, b.bill_date, b.total, 0, b.customer_gstin, b.customer_name,
        b.place_state, b.inter_state, i.gst_bp, i.hsn, i.uqc, i.name, i.unit, i.dim_unit, i.length, i.width, r.qty, r.taxable, r.igst, r.cgst, r.sgst
        from credit_notes n join bills b on b.id = n.bill_id join credit_note_items r on r.credit_note_id = n.id join bill_items i on i.id = r.bill_item_id where ${where.replace("%d", "n.note_date")}
      order by day, number`, [from]);
 
   const s = await shop(ctx);
   const out: GstReport = {
-    shop: { name: s.name, gstin: s.gstin }, month, sales: { ...zero(), bills: 0, total: 0 }, returns: { ...zero(), notes: 0, total: 0 },
+    shop: { name: s.name, gstin: s.gstin }, month, sales: { ...zero(), bills: 0, total: 0, charges: 0 }, returns: { ...zero(), notes: 0, total: 0 },
     b2b: [], b2cl: [], b2cs: [], cdnr: [], cdnur: [], hsn: [], docs: [], noHsn: [],
   };
   const seen = new Set<string>(), group = new Map<string, Tax>(), noHsn = new Set<string>();
@@ -56,7 +56,7 @@ export async function gstReport(ctx: Ctx, month: string): Promise<GstReport> {
     add(sale ? out.sales : out.returns, t);
     if (!seen.has(l.doc)) {
       seen.add(l.doc);
-      if (sale) (out.sales.bills++, (out.sales.total += l.total));
+      if (sale) (out.sales.bills++, (out.sales.total += l.total), (out.sales.charges += l.charges));
       else (out.returns.notes++, (out.returns.total += l.total));
     }
     const large = !l.gstin && l.inter && l.billTotal > LARGE_B2C;
@@ -102,6 +102,7 @@ export async function gstFile(r: GstReport): Promise<Buffer> {
       [txt("Sales"), n(r.sales.bills), rs(r.sales.total), ...taxes(r.sales)],
       [txt("Less returns (credit notes)"), n(r.returns.notes), rs(r.returns.total), ...taxes(r.returns)],
       [txt("Net"), null, rs(r.sales.total - r.returns.total), ...taxes(net)],
+      ...(r.sales.charges ? [[txt("In the sales total: freight and other charges, no GST added"), null, rs(r.sales.charges)]] : []),
       ...(r.noHsn.length ? [[], [txt("Items sold without an HSN code")], ...r.noHsn.map((x) => [txt(x)])] : []),
     ]),
     sheet("B2B", ["GST number", "Name", "Bill number", "Date", "Bill total", "Place of supply", "Reverse charge", "Rate %", ...T], r.b2b.map((d) => [...doc(d), txt("N"), rate(d.rate), ...taxes(d)])),

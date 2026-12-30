@@ -18,6 +18,8 @@ import { Delivery } from "./delivery";
 
 export const metadata: Metadata = { title: "Bill" };
 
+const side = (n: number) => (n < 0 ? `${inr(-n)} advance` : inr(n));
+
 export default async function Page({ params }: PageProps<"/bills/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -67,11 +69,23 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
             <dt>Items</dt><dd>{rupees(b.gross - b.lineDiscount, true)}</dd>
             {b.billDiscount > 0 && <><dt>Discount</dt><dd>−{rupees(b.billDiscount, true)}</dd></>}
             {b.gstMode === "none" ? <><dt className="text-muted">GST</dt><dd className="text-muted">Not added</dd></> : b.interState ? <><dt>IGST</dt><dd>{rupees(b.igst, true)}</dd></> : <><dt>CGST</dt><dd>{rupees(b.cgst, true)}</dd><dt>SGST</dt><dd>{rupees(b.sgst, true)}</dd></>}
+            {b.freight > 0 && <><dt>Freight</dt><dd>{rupees(b.freight, true)}</dd></>}
+            {b.otherCharge > 0 && <><dt className="break-words">{b.otherChargeFor}</dt><dd>{rupees(b.otherCharge, true)}</dd></>}
             {b.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-muted">{rupees(b.roundOff, true)}</dd></>}
             <dt className="sum">Total</dt><dd className="sum">{inr(b.total)}</dd>
             {atSale.map((p) => <Fragment key={p.id}><dt className="text-muted">{METHOD_NAME[p.method]}{p.note && `, ${p.note}`}</dt><dd className={`text-muted ${p.status === "cancelled" ? "line-through" : ""}`}>{inr(p.amount)}</dd></Fragment>)}
             {b.credit > 0 && <><dt className="font-bold">On credit</dt><dd className="font-bold!">{inr(b.credit)}</dd></>}
           </dl>
+          {ok && b.balanceBefore !== null && (b.balanceBefore !== 0 || b.credit > 0) && (
+            <section aria-label="Balance printed on the bill"><H2>Balance on this bill</H2>
+              <dl className="tray totals mt-1">
+                <dt>Before this bill</dt><dd>{side(b.balanceBefore)}</dd>
+                <dt className="font-bold">After it</dt><dd className="font-bold!">{side(b.balanceBefore + b.credit)}</dd>
+                <dt className="text-muted">Last payment</dt><dd className="text-muted">{b.lastPaid ? `${inr(b.lastPaid)}, ${showDay(b.lastPaidOn!)}` : "None yet"}</dd>
+              </dl>
+              <p className="hint mt-1.5">As it was when the bill was saved</p>
+            </section>
+          )}
           {later.length > 0 && (
             <div><H2>Paid for this bill later</H2>
               <div className="list">{later.map((p) => <p key={p.id} className="row justify-between"><span className="font-medium">{showDay(p.day)}, {METHOD_NAME[p.method]}{p.status === "cancelled" && ", cancelled"}</span><span className={`num amount ${p.status === "cancelled" ? "line-through" : ""}`}>{inr(p.amount)}</span></p>)}</div>

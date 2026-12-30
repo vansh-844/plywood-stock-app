@@ -40,6 +40,9 @@ export const billInput = z.object({
   billDate: f.day.nullable().default(null),
   gst: f.gst(["item", "percent", "amount", "none"]).default({ mode: "item", value: 0 }),
   delivery: f.delivery.default({ date: null, at: "", driverId: null, vehicle: "" }),
+  /** Added after GST, with no GST on them */
+  freight: f.paise.default(0),
+  other: z.object({ amount: f.paise.default(0), what: f.text(40).default("") }).default({ amount: 0, what: "" }),
   payments: z.array(z.object({ method: f.method, amount: f.amount, note: f.text().default("") })).max(8).default([]),
   /** "Remarks" on the screen */
   note: f.text(300).default(""),
@@ -69,6 +72,7 @@ async function prepare(ctx: Ctx, input: BillInput) {
   if (day.slice(0, 7) < ctx.today.slice(0, 7) && !isOwner(ctx)) throw new UserError("Only the owner can date a bill in an earlier month", { code: "date" });
   if (day < "2000-01-01") throw new UserError("Check the bill date", { code: "date" });
   const delivery = await readDelivery(ctx, input.delivery);
+  if (input.other.amount && !input.other.what) throw new UserError("Write what the other charge is for", { code: "charge" });
 
   const products = new Map((await tx.many("select * from products where id = any($1)", [input.lines.map((l) => l.productId)])).map((p) => [p.id, p]));
   const stock = new Map((await tx.many("select * from stock_items where product_id = any($1)", [input.lines.map((l) => l.productId)])).map((s) => [s.id, s]));
@@ -110,7 +114,7 @@ async function prepare(ctx: Ctx, input: BillInput) {
   if (place !== home && place !== shop.state_code) throw new UserError("Choose the state again");
   let calc;
   try {
-    calc = calcBill({ lines: good.map((l) => l.math), billDiscount: 0, interState: place !== shop.state_code, gst: input.gst });
+    calc = calcBill({ lines: good.map((l) => l.math), billDiscount: 0, interState: place !== shop.state_code, gst: input.gst, charges: input.freight + input.other.amount });
   } catch {
     throw new UserError("The GST is more than the goods");
   }
@@ -163,9 +167,16 @@ async function prepare(ctx: Ctx, input: BillInput) {
 /** The owner said yes to this much. Stock can change on its own. */
 const covers = (yes: Reason, r: Reason) => yes.kind === r.kind && (r.kind === "stock" || r.value <= yes.value);
 
+/** What the party last paid and when, by any way of paying. Money given on one day counts together. */
+const lastPaid = (ctx: Ctx, customerId: string) => ctx.tx.maybe<{ day: string; amount: number }>(
+  `select day, sum(amount)::bigint as amount from (
+     select paid_on as day, amount from payments where customer_id = $1 and direction = 'in' and status = 'ok'
+     union all select day, amount from adjustments where customer_id = $1 and kind = 'direct' and status = 'ok') p
+    group by day order by day desc limit 1`, [customerId]);
+
 /** Changes when anything the owner agreed to changes. Payments may differ, since credit is checked by amount. Delivery and remarks may too. */
 const contentHash = (i: BillInput) =>
-  sha256(JSON.stringify([i.customerId, i.placeState, i.saleType, i.billDate, i.gst.mode, i.gst.value, i.lines.map((l) => [l.productId, l.stockItemId, l.stockQty, l.length, l.width, l.qty, l.rate])]));
+  sha256(JSON.stringify([i.customerId, i.placeState, i.saleType, i.billDate, i.gst.mode, i.gst.value, i.lines.map((l) => [l.productId, l.stockItemId, l.stockQty, l.length, l.width, l.qty, l.rate]), ...(i.freight || i.other.amount ? [i.freight, i.other.amount] : [])]));
 
 export const saveBill = action({
   input: billInput,
@@ -195,7 +206,7 @@ export const saveBill = action({
     }
 
     const { number, fy, seq } = await nextNumber(ctx, "bill", b.day);
-    const { calc } = b;
+    const { calc } = b, last = b.customer && (await lastPaid(ctx, b.customer.id));
     const billId = await tx.insert("bills", {
       business_id, request_id: input.requestId, number, fy, seq, bill_date: b.day, sale_type: input.saleType, gst_mode: input.gst.mode, ...b.delivery, created_by: ctx.user.id,
       approved_by: approver?.id, approved_for: approver ? b.reasons.map((r) => r.text).join(" ") : undefined,
@@ -203,6 +214,8 @@ export const saveBill = action({
       place_state: b.place, inter_state: b.interState,
       gross: calc.gross, line_discount: calc.lineDiscount, bill_discount: calc.billDiscount, taxable: calc.taxable,
       cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst, round_off: calc.roundOff, total: calc.total, paid: b.paid, credit: b.credit,
+      freight: input.freight, other_charge: input.other.amount, other_charge_for: input.other.amount ? input.other.what : "",
+      balance_before: b.customer?.balance, last_paid: last?.amount, last_paid_on: last?.day,
       discount_bp: calc.discountBp, note: input.note, copied_from: input.copiedFrom,
     });
     for (const [i, l] of b.lines.entries()) {
@@ -229,7 +242,7 @@ export const saveBill = action({
     if (input.approvalId) await tx.many("update approvals set status = 'used', bill_id = $2 where id = $1 and status = 'allowed'", [input.approvalId, billId]);
     if (input.heldId) await tx.many("delete from held_bills where id = $1", [input.heldId]);
     await log(ctx, "bill", `Bill ${number} for ${b.buyer.name || "a walk-in"}, ${inr(calc.total)}` + (b.day === ctx.today ? "" : `, dated ${fullDay(b.day)}`) +
-      (b.credit ? `, ${inr(b.credit)} on credit` : "") + (calc.discountBp ? `, ${pct(calc.discountBp)} below the normal price` : "") + (input.gst.mode === "none" ? ", no GST" : ""),
+      (b.credit ? `, ${inr(b.credit)} on credit` : "") + (calc.discountBp ? `, ${pct(calc.discountBp)} below the normal price` : "") + (input.gst.mode === "none" ? ", no GST" : "") + (input.freight ? `, freight ${inr(input.freight)}` : "") + (input.other.amount ? `, ${input.other.what} ${inr(input.other.amount)}` : ""),
       { id: billId, link: `/bills/${billId}`, approvedBy: approver?.name, detail: b.reasons.length ? b.reasons : undefined });
     return { saved: { id: billId, number, total: calc.total, paid: b.paid, credit: b.credit, change: b.change } as SavedBill };
   },
@@ -362,10 +375,11 @@ export const returnItems = action({
     const add = (k: "taxable" | "cgst" | "sgst" | "igst") => items.reduce((a, x) => a + x[k], 0);
     const t = { taxable: add("taxable"), cgst: add("cgst"), sgst: add("sgst"), igst: add("igst") };
     const exact = t.taxable + t.cgst + t.sgst + t.igst;
-    // The last return takes whatever is left of the bill, so returns never add up to more or less than it
+    // The last return takes whatever is left of the goods, so returns never add up to more or less than them. Freight and other charges stay paid
+    const goods = b.total - b.freight - b.other_charge;
     const { given } = await tx.one("select coalesce(sum(total), 0) as given from credit_notes where bill_id = $1", [b.id]);
     const all = sold.every((s) => Math.abs(s.qty - s.back - (want.get(s.id) ?? 0)) < 1e-9);
-    const total = all ? b.total - given : Math.min(toRupee(exact), b.total - given);
+    const total = all ? goods - given : Math.min(toRupee(exact), goods - given);
 
     const { number, fy, seq } = await nextNumber(ctx, "credit_note");
     const id = await tx.insert("credit_notes", {

@@ -49,6 +49,8 @@
 | 50 | Many payments at once | All lines save together, or none do and the wrong line is marked |
 | 51 | Payments you made | To suppliers or back to customers |
 
+Added on 30 December 2026, from what the shop's old software did: the party's balance on the bill, freight and another charge, the last price a party paid, a party paying a supplier directly, and changing a balance without money. See RULES.md.
+
 ## Defaults chosen while building, not the owner's decisions
 
 | Question | Built as | Cost to change later |
@@ -58,6 +60,8 @@
 | Prices | Before tax | Small |
 | Leftover cut pieces | Not tracked. A cut size can be taken from a full sheet, which leaves stock | Medium. Stock is already kept per size, which is what leftovers would need |
 | Worker limits | Set for each worker | None, it is a setting |
+| Freight | No GST on it, and not given back on a return | Small |
+| Last price | Shown with a button, not filled in by itself | Small |
 | Money paid out | Owner only | None, it is a setting for each worker |
 | Businesses | One shared database | High, but it is the agreed proposal |
 

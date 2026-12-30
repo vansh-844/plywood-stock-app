@@ -10,6 +10,8 @@ import { MAX_PAISE } from "@/lib/money";
 export const id = z.uuid();
 export const paise = z.number().int().min(0).max(MAX_PAISE);
 export const amount = z.number().int("Enter the amount").positive("Enter the amount").max(MAX_PAISE, "That amount is too large");
+/** Not zero. Below 0 lowers a balance */
+export const change = z.number().int("Enter the amount").min(-MAX_PAISE, "That amount is too large").max(MAX_PAISE, "That amount is too large").refine((n) => n !== 0, "Enter the amount");
 export const signed = z.number().int().min(-MAX_PAISE).max(MAX_PAISE);
 const threeDecimals = (n: number) => Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6;
 export const qty = z.number().positive("Enter how many").max(1_000_000, "That count is too large").refine(threeDecimals, "Use at most 3 decimals");

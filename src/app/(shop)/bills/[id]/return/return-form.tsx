@@ -29,7 +29,8 @@ export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: numb
     return { l, text, n: n ?? 0, max, bad, value };
   });
   const back = lines.filter((x) => x.n > 0), all = lines.every((x) => x.n === x.max);
-  const total = all ? bill.total - given : Math.min(toRupee(lines.reduce((a, x) => a + x.value, 0)), bill.total - given);
+  const charges = bill.freight + bill.otherCharge, goods = bill.total - charges;
+  const total = all ? goods - given : Math.min(toRupee(lines.reduce((a, x) => a + x.value, 0)), goods - given);
   const cut = back.some((x) => x.l.cut);
 
   if (done)
@@ -66,6 +67,7 @@ export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: numb
         </div>
         {cut && restock && <p className="hint mt-2">Cut pieces do not go back in stock, since they are no longer full sheets.</p>}
       </fieldset>
+      {charges > 0 && <p className="hint text-[15px]">{inr(charges)} for freight and other charges on this bill is not given back.</p>}
       <fieldset><legend className="mb-2 text-[17px] font-bold">What about the money?</legend>
         <div className="grid grid-cols-2 gap-2">
           {bill.customerId && <button type="button" className="opt" aria-pressed={settle === "balance"} onClick={() => setSettle("balance")}>Take off what they owe</button>}

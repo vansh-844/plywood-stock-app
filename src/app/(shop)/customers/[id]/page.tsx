@@ -11,18 +11,20 @@ import { isOwner, mayPayOut } from "@/server/context";
 import { account, shop, type AccountRow } from "@/server/queries";
 import { Empty, H2, Head, Note, Words } from "@/ui/bits";
 import { Icon, Pic, type IconName } from "@/ui/icons";
-import { CancelPayment } from "../../payments/cancel-payment";
+import { ChangeBalance } from "../../payments/change-balance";
+import { CancelAdjustment, CancelPayment } from "../../payments/cancel-payment";
 import { Statement } from "./statement";
 
 export const metadata: Metadata = { title: "Party" };
 
 const LINK = "underline decoration-edge underline-offset-4 hover:decoration-ink";
-const PICS: Record<string, IconName> = { bill: "bill", bill_cancel: "bill", payment_in: "payments", payment_out: "payments", payment_cancel: "payments", credit_note: "ret" };
+const PICS: Record<string, IconName> = { bill: "bill", bill_cancel: "bill", payment_in: "payments", payment_out: "payments", direct: "truck", change: "edit", adjustment_cancel: "edit", payment_cancel: "payments", credit_note: "ret" };
 const by = (r: AccountRow) => (r.method === "upi" ? "UPI" : r.method);
 const what = (r: AccountRow) => ({
   opening: "Dues from before this app", bill: `Bill ${r.billNumber}`, bill_cancel: `Bill ${r.billNumber} cancelled`,
   payment_in: `Paid by ${by(r)}`, payment_out: `Money given to them by ${by(r)}`,
   payment_cancel: `Payment ${r.paymentNumber ?? ""} cancelled`, credit_note: `Sale return ${r.returnNumber}`,
+  direct: `Paid directly to ${r.supplier}`, change: "Balance changed", adjustment_cancel: r.supplier ? `Direct payment to ${r.supplier} cancelled` : "Balance change cancelled",
 }[r.kind] ?? r.kind);
 
 export default async function Page({ params }: PageProps<"/customers/[id]">) {
@@ -51,6 +53,8 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
               <Link className="btn btn-main" href={`/payments?customer=${id}`}>Take payment</Link>
               <Link className="btn btn-big btn-white" href={`/bills/new?customer=${id}`}>New bill</Link>
               {payOut && c.balance < 0 && <Link className="btn btn-big btn-white" href={`/payments?out=1&customer=${id}`}>Give money back</Link>}
+              {payOut && <Link className="btn btn-big btn-white" href={`/payments?direct=1&customer=${id}`}>They paid a supplier</Link>}
+              {owner && <ChangeBalance kind="customer" id={id} name={c.name} balance={c.balance} today={day} />}
             </div>
           </div>
           {a.aged.dues.length > 0 && c.balance > 0 && (
@@ -80,7 +84,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
                   <Pic name={PICS[r.kind] ?? "customers"} good={r.kind === "payment_in"} />
                   <div className="min-w-0 flex-1">
                     <span className="name">{r.billId && (r.kind === "bill" || r.kind === "bill_cancel" || r.kind === "credit_note") ? <Link className={LINK} href={r.returnId ? `/returns/${r.returnId}` : `/bills/${r.billId}`}>{what(r)}</Link> : what(r)}
-                      {r.paymentStatus === "cancelled" && r.kind !== "payment_cancel" && <> <span className="tag">Cancelled</span></>}</span>
+                      {(r.paymentStatus === "cancelled" || r.adjustmentStatus === "cancelled") && !r.kind.endsWith("_cancel") && <> <span className="tag">Cancelled</span></>}</span>
                     <p className="hint mt-0.5">{showDay(r.day, day)}, by {r.by}{r.note && `. ${r.note}`}</p>
                     {(r.kind === "payment_in" || r.kind === "payment_out") && r.paymentNumber && r.paymentStatus === "ok" && (
                       <div className="-mb-2 flex gap-4">
@@ -88,6 +92,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
                         {canCancel(r) && <CancelPayment id={r.paymentId!} title={`Cancel ${inr(Math.abs(r.amount))} from ${showDay(r.day, day)}?`} />}
                       </div>
                     )}
+                    {owner && r.adjustmentStatus === "ok" && <div className="-mb-2"><CancelAdjustment id={r.adjustmentId!} title={`Cancel ${inr(Math.abs(r.amount))} from ${showDay(r.day, day)}?`} /></div>}
                   </div>
                   <div className="text-right">
                     <span className={`num amount block ${r.amount < 0 ? "text-good-ink" : ""}`}>{r.amount < 0 ? "−" : "+"}{rupees(Math.abs(r.amount))}</span>

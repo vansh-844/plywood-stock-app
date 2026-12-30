@@ -18,7 +18,7 @@ Write a function in a new migration, like those in `0003_super_admin.sql`: `secu
 
 ## Add a column or table
 
-Add `db/migrations/0005_what.sql` (the next number). Never edit one that has run. A new table needs all of this, or the app will not see its rows:
+Add `db/migrations/0006_what.sql` (the next number). Never edit one that has run. A new table needs all of this, or the app will not see its rows:
 
 ```sql
 create table things (

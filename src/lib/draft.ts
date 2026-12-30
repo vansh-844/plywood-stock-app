@@ -31,14 +31,14 @@ export type Draft = {
   customerId: string | null; buyer: { name: string; phone: string; address: string };
   /** Only used when the customer is from another state: they took the goods at the shop */
   atShop: boolean;
-  lines: DraftLine[]; gst: DraftGst; delivery: DraftDelivery;
+  lines: DraftLine[]; gst: DraftGst; freight: string; other: { amount: string; what: string }; delivery: DraftDelivery;
   /** An empty amount means "the rest" */
   pay: DraftPay[]; onCredit: boolean;
   note: string; copiedFrom: string | null; heldId: string | null; approvalId: string | null;
 };
 
 export const emptyDraft = (requestId: string): Draft => ({
-  requestId, saleType: null, date: "", customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, delivery: noDelivery, pay: [], onCredit: false,
+  requestId, saleType: null, date: "", customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, freight: "", other: { amount: "", what: "" }, delivery: noDelivery, pay: [], onCredit: false,
   note: "", copiedFrom: null, heldId: null, approvalId: null,
 });
 export const isEmpty = (d: Draft) => !d.lines.length && !d.customerId && !d.buyer.name && !d.note;
@@ -80,7 +80,7 @@ export type WorkedLine = {
   math: LineInput | null; sizeText: string; detail: string; problem: string; short: string;
 };
 export type Worked = {
-  lines: WorkedLine[]; ready: boolean; bill: BillResult | null; gst: Gst | null; gstProblem: string;
+  lines: WorkedLine[]; ready: boolean; bill: BillResult | null; gst: Gst | null; gstProblem: string; freight: number; other: number; chargeProblem: string;
   pays: { method: Method; amount: number; note: string }[]; payProblem: string; chosen: boolean; paid: number; credit: number; change: number;
 };
 
@@ -128,7 +128,9 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   const net = lines.reduce((a, l) => a + l.net, 0);
   const { gst, problem: gstProblem } = readGst(d.gst, net);
   const good = lines.filter((l) => !l.problem);
-  const bill = good.length ? calcBill({ lines: good.map((l) => l.math!), billDiscount: 0, interState, gst: gst ?? { mode: "none", value: 0 } }) : null;
+  const charge = (t: string) => (t.trim() ? parseRupees(t) : 0), freight = charge(d.freight), other = charge(d.other.amount);
+  const chargeProblem = freight === null || other === null ? "Check the freight or other charge" : other && !d.other.what.trim() ? "Write what the other charge is for" : "";
+  const bill = good.length ? calcBill({ lines: good.map((l) => l.math!), billDiscount: 0, interState, gst: gst ?? { mode: "none", value: 0 }, charges: (freight ?? 0) + (other ?? 0) }) : null;
   const total = bill?.total ?? 0;
 
   let payProblem = "";
@@ -147,7 +149,7 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   const got = all.reduce((a, p) => a + p.amount, 0), change = Math.max(0, got - total);
   if (!payProblem && change > all.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0)) payProblem = "This is more than the bill";
   return {
-    lines, ready: linesOk && !gstProblem, bill, gst, gstProblem, pays: all.filter((p) => p.amount > 0), payProblem,
+    lines, ready: linesOk && !gstProblem && !chargeProblem, bill, gst, gstProblem, freight: freight ?? 0, other: other ?? 0, chargeProblem, pays: all.filter((p) => p.amount > 0), payProblem,
     chosen: d.pay.length > 0 || d.onCredit || (linesOk && total === 0), paid: got - change, credit: Math.max(0, total - got), change,
   };
 }
@@ -160,5 +162,5 @@ export const toBill = (d: Draft, w: Worked, placeState: string | null) => ({
     length: l.math!.unit === "sqft" && l.line.cut ? l.math!.length : null, width: l.math!.unit === "sqft" && l.line.cut ? l.math!.width : null,
     qty: l.qty, rate: l.rate,
   })),
-  gst: w.gst!, delivery: { date: d.delivery.date || null, at: d.delivery.at, driverId: d.delivery.driverId, vehicle: d.delivery.vehicle }, payments: w.pays, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
+  gst: w.gst!, freight: w.freight, other: { amount: w.other, what: w.other ? d.other.what : "" }, delivery: { date: d.delivery.date || null, at: d.delivery.at, driverId: d.delivery.driverId, vehicle: d.delivery.vehicle }, payments: w.pays, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
 });

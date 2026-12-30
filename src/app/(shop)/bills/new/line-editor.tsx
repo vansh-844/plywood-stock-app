@@ -2,15 +2,16 @@
 import { useState } from "react";
 import { emptyDraft, workOut, type DraftLine } from "@/lib/draft";
 import { count, rateUnit, sizeText } from "@/lib/labels";
-import { inr, parseQty } from "@/lib/money";
-import type { Item } from "@/server/queries";
+import { inr, parseQty, toInput } from "@/lib/money";
+import type { Item, LastPrice } from "@/server/queries";
 import { Field, Problem } from "@/ui/bits";
 import { Dialog } from "@/ui/dialog";
 import { Num, Rupees, Stepper } from "@/ui/fields";
+import { LastPaid } from "./last-price";
 
 /** Size, count and price of one line, with what is in stock. Handles cut sizes and sizes made to order too. */
-export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
-  item: Item; start: DraftLine; isNew: boolean; onSave: (l: DraftLine) => void; onRemove: () => void; onClose: () => void;
+export function LineEditor({ item, start, isNew, last, today, onSave, onRemove, onClose }: {
+  item: Item; start: DraftLine; isNew: boolean; last?: LastPrice; today: string; onSave: (l: DraftLine) => void; onRemove: () => void; onClose: () => void;
 }) {
   const [l, setL] = useState(start), [tried, setTried] = useState(false);
   const set = (more: Partial<DraftLine>) => setL({ ...l, ...more });
@@ -55,7 +56,10 @@ export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
           <Stepper label={many} inputMode={item.allowFraction ? "decimal" : "numeric"} value={l.qty} onChange={(e) => set({ qty: e.target.value })} onStep={step} />
           {w.short ? <span className="bad mt-1.5">{w.short}</span> : w.size && <span className="hint mt-1.5 block">{count(w.size.qty, item.word)} in stock</span>}
         </div>
-        <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
+        <div>
+          <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
+          <LastPaid last={last} rate={w.rate} today={today} onUse={() => set({ rate: toInput(last!.rate) })} />
+        </div>
         {tried && w.problem && <Problem>{w.problem}</Problem>}
         <p className="flex items-baseline justify-between gap-3 px-0.5" aria-live="polite">
           <span className="font-medium text-muted">{w.problem || [w.sizeText, w.detail].filter(Boolean).join(", ") || count(w.qty, item.word)}</span>{" "}

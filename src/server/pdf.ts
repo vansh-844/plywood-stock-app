@@ -135,6 +135,17 @@ function party(d: Doc, title: string, b: { name: string; address: string; phone:
 const describe = (l: BillLine, qty: number): [string, string] => [l.name, [sizeText(l, l.dimUnit), l.unit === "sqft" ? `${count(qty, l.word)}, ${num(sqft({ ...l, qty }))} sq ft` : ""].filter(Boolean).join(", ")];
 const quantity = (l: BillLine, qty: number) => (l.unit === "sqft" ? `${num(sqft({ ...l, qty }))} sq ft` : count(qty, l.word));
 
+/** What the party owed before this bill and owes after it, as it was that day. */
+function owed(d: Doc, b: Bill) {
+  if (b.balanceBefore === null || b.status !== "ok" || (!b.balanceBefore && !b.credit)) return;
+  const after = b.balanceBefore + b.credit, w = W / 4;
+  const say = (n: number) => (n < 0 ? `${rupees(-n, true)} advance` : rupees(n, true));
+  room(d, 48);
+  table(d, [{ head: "Balance before this bill", w }, { head: "Added by this bill", w, right: true }, { head: "Balance after this bill", w, right: true }, { head: "Last payment", w, right: true }],
+    [[say(b.balanceBefore), rupees(b.credit, true), say(after), b.lastPaid ? [rupees(b.lastPaid, true), `on ${fullDay(b.lastPaidOn!)}`] : "None yet"]], [0]);
+  d.y += 8;
+}
+
 export function billPdf(shop: Shop, b: Bill): Promise<Buffer> {
   return make(`Bill ${b.number}`, (d) => {
     const plain = b.gstMode === "none";
@@ -157,11 +168,14 @@ export function billPdf(shop: Shop, b: Bill): Promise<Buffer> {
       ...(off ? ([["Items", rupees(b.gross, true)], ["Discount", "-" + rupees(b.lineDiscount + b.billDiscount, true)]] as [string, string][]) : []),
       [plain ? "Goods" : "Taxable value", rupees(b.taxable, true)],
       ...((plain ? [] : b.interState ? [["IGST", rupees(b.igst, true)]] : [["CGST", rupees(b.cgst, true)], ["SGST", rupees(b.sgst, true)]]) as [string, string][]),
+      ...(b.freight ? ([["Freight", rupees(b.freight, true)]] as [string, string][]) : []),
+      ...(b.otherCharge ? ([[b.otherChargeFor, rupees(b.otherCharge, true)]] as [string, string][]) : []),
       ...(b.roundOff ? ([["Rounding", rupees(b.roundOff, true)]] as [string, string][]) : []),
     ], ["Total", inr(b.total)]);
     d.font("r").fontSize(9).text(amountInWords(b.total), L, d.y, { width: W });
     d.font("b").text([...paid.map((p) => `${METHOD_NAME[p.method]} ${inr(p.amount)}`), b.credit ? `On credit ${inr(b.credit)}` : ""].filter(Boolean).join("    "), { width: W });
     d.y += 8;
+    owed(d, b);
     if (!plain) taxTable(d, b.lines, b.interState);
     sign(d, shop, [b.note && `Remarks: ${b.note}`, shop.billFooter].filter(Boolean).join("\n"));
   });
@@ -197,7 +211,7 @@ export function receiptPdf(shop: Shop, p: PaymentRow & { after: number | null })
   });
 }
 
-export const ENTRY_NAME: Record<string, string> = { opening: "Dues on the first day", bill_cancel: "Bill cancelled", payment_cancel: "Payment cancelled" };
+export const ENTRY_NAME: Record<string, string> = { opening: "Dues on the first day", bill_cancel: "Bill cancelled", payment_cancel: "Payment cancelled", adjustment_cancel: "Direct payment or balance change cancelled" };
 export function statementPdf(shop: Shop, a: NonNullable<Awaited<ReturnType<typeof account>>>, from: string, to: string): Promise<Buffer> {
   return make(`Statement ${a.customer.name}`, (d) => {
     head(d, shop, "STATEMENT", [["From", fullDay(from)], ["To", fullDay(to)]]);
@@ -208,10 +222,12 @@ export function statementPdf(shop: Shop, a: NonNullable<Awaited<ReturnType<typeo
     const what = (r: (typeof rows)[0]) =>
       r.kind === "bill" ? `Bill ${r.billNumber}` : r.kind === "credit_note" ? `Return ${r.returnNumber}` :
       r.kind === "payment_in" ? `Paid by ${METHOD_NAME[r.method!]}${r.atSale ? `, bill ${r.billNumber}` : r.paymentNumber ? `, receipt ${r.paymentNumber}` : ""}${r.note ? `. ${r.note}` : ""}` :
+      r.kind === "direct" ? `Paid directly to ${r.supplier}${r.note ? `. ${r.note}` : ""}` :
+      r.kind === "change" ? `Balance changed. ${r.note}` :
       r.kind === "payment_out" ? `Money given back by ${METHOD_NAME[r.method!]}${r.note ? `. ${r.note}` : ""}` :
       [ENTRY_NAME[r.kind], r.billNumber ?? r.paymentNumber].filter(Boolean).join(" ");
     const money = (n: number) => rupees(n, true);
-    table(d, [{ head: "Date", w: 68 }, { head: "Details", w: 215 }, { head: "Bills", w: 80, right: true }, { head: "Paid or returned", w: 80, right: true }, { head: "Owes", w: 80, right: true }], [
+    table(d, [{ head: "Date", w: 68 }, { head: "Details", w: 215 }, { head: "Bills", w: 80, right: true }, { head: "Paid or taken off", w: 80, right: true }, { head: "Owes", w: 80, right: true }], [
       ["", "Owed before this", "", "", money(before)],
       ...rows.map((r) => [fullDay(r.day), what(r), r.amount > 0 ? money(r.amount) : "", r.amount < 0 ? money(-r.amount) : "", money(r.after)]),
       ["", end < 0 ? "Extra money with the shop" : "To pay", "", "", money(Math.abs(end))],

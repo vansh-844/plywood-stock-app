@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
         <Tile label="Old dues received" value={inr(d.duesIn)} note={d.duesCash ? `${inr(d.duesCash)} in cash` : undefined} href={`/payments?day=${day}`} />
         <Tile label="Paid out" value={inr(d.out)} note={d.outCash ? `${inr(d.outCash)} in cash` : undefined} href={`/payments?out=1&day=${day}`} />
       </div>
-      {(d.returns.n > 0 || d.supplierIn > 0) && <p className="hint">{[d.returns.n > 0 && `${count(d.returns.n, "sale return")} worth ${inr(d.returns.total)}`, d.supplierIn > 0 && `${inr(d.supplierIn)} back from suppliers${d.supplierCash ? `, ${inr(d.supplierCash)} in cash` : ""}`].filter(Boolean).join(". ")}</p>}
+      {(d.returns.n > 0 || d.supplierIn > 0 || d.direct > 0) && <p className="hint">{[d.returns.n > 0 && `${count(d.returns.n, "sale return")} worth ${inr(d.returns.total)}`, d.supplierIn > 0 && `${inr(d.supplierIn)} back from suppliers${d.supplierCash ? `, ${inr(d.supplierCash)} in cash` : ""}`, d.direct > 0 && `${inr(d.direct)} paid by parties directly to suppliers`].filter(Boolean).join(". ")}</p>}
       <CloseDay key={day} day={day} dayName={now ? "today" : showDay(day, today)} start={d.start} startKnown={d.startKnown} moved={d.moved} closing={d.closing} />
       <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-2">
         <section><H2 right={<Link className="link" href="/customers">All dues, {inr(dues.reduce((a, x) => a + x.balance, 0))}</Link>}>Due now</H2>

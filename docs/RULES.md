@@ -4,10 +4,11 @@ Each rule has a test. The accountant has **not** confirmed the ones marked *chec
 
 ## A bill's amount (`src/lib/bill-math.ts`)
 
-For each line, in this order: size × count × price → tax. The bill's total is then rounded to the nearest rupee, and the difference is shown as Rounding.
+For each line, in this order: size × count × price → tax. Then freight and other charges are added. The bill's total is then rounded to the nearest rupee, and the difference is shown as Rounding.
 
 - Prices are before tax. Square feet = length × width, divided by 144 if the size is in inches.
 - No discounts are given since 30 Dec 2026. Older bills keep theirs, and still show and print them. The server refuses a new one.
+- Freight and one other charge, with what it is for, are added after GST and have none on them. They are part of the total and of what goes on credit, and are not a discount or a price. The GST file shows their sum on its first sheet, outside the taxable value. *Check: GST on freight. The official bill is made in other software.*
 - GST can be by item (each item's own rate), one percentage for the bill, an amount typed in, or none. A typed amount is shared over the lines by value, and the parts add up to the paisa. The shop makes its official bill in other software, so a bill without GST has the same numbers and the same sheet as the rest.
 - Tax is worked out per line in paise. CGST and SGST are each half. *Check: rounding tax to paise and only the total to a rupee.*
 - IGST instead when the place of supply is another state. This is the customer's state (from the GST number, or typed), or the shop's state when they take the goods at the counter, which the person chooses on the bill. *Check: which one for a registered buyer from another state who collects.*
@@ -51,6 +52,23 @@ How many days a party has to pay a bill. One usual number for the shop (30 to st
 - Remarks print on the bill. Delivery date, place, driver and vehicle are optional and can be changed later. A driver is kept once and can have many vehicles.
 - A purchase adds stock and adds its total to what the shop owes the supplier. Workers enter the counts. Only the owner sees rates, totals and supplier balances, and can fill in rates later. An item with no rate counts as nothing until then.
 
+## The balance on a bill
+
+A bill for a party prints what they owed before it, what it adds, what they owe after it, and their last payment (`bills.balance_before`, `last_paid`). These are kept as they were when the bill was saved, so a copy printed later is the same. A payment made with the same bill is not the "last payment". Nothing is printed for a walk-in, a cancelled bill, a party who owes nothing before and after, or a bill from before 30 Dec 2026 that has no balance kept.
+
+## The last price
+
+After a party is chosen, New bill shows what they paid last for each item, with a button to use it. It never changes the price by itself, so a worker's limit still counts from the normal price. It goes by item, not size, because prices are per sq ft or piece. Cancelled bills do not count, and an old discount is taken off first.
+
+## Balances without money
+
+Both are in `adjustments`, never in `payments`, so they do not touch the cash drawer or the day's money.
+
+- **Party paid supplier** (`direct`): a party gave money straight to one of our suppliers. One entry, and both balances go down. It counts as the party's last payment and clears the oldest dues first. The owner, or a worker who may pay money out.
+- **Change the balance** (`change`): what a party owes, or what the shop owes a supplier, goes up or down with a reason, for freight or a small difference. Owner only.
+
+The owner can cancel either. The history keeps both, and the old dues come back with their old age.
+
 ## Payments and dues
 
 - Extra cash is change and is not recorded. UPI, bank and cheque cannot be more than the bill.
@@ -69,7 +87,7 @@ How many days a party has to pay a bill. One usual number for the shop (30 to st
 | Cancel a purchase | Owner, nothing sent back from it | Stock out again, and the shop no longer owes it |
 | Send items back | Owner. Each item needs its rate first | A purchase return. Stock out, and the shop owes less or gets the money back |
 
-After the month ends only a return is possible, because the bill may already be in the GST return. Returning everything adds up to exactly the bill's total. *Check: a credit note's time limit under GST is not enforced.*
+After the month ends only a return is possible, because the bill may already be in the GST return. Returning everything adds up to exactly the goods and their GST. Freight and other charges are not given back. To give them back, change the party's balance. Cancelling a bill undoes them too. *Check: a credit note's time limit under GST is not enforced.*
 
 ## Cut sizes
 

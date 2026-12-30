@@ -1,6 +1,10 @@
 import "server-only";
 import type { Tx } from "./db";
 
+const adjusted = (who: "customer" | "supplier") =>
+  `select a.id from adjustments a left join ${who}_entries e on e.adjustment_id = a.id where a.${who}_id is not null group by a.id
+    having coalesce(sum(e.amount), 0) <> case when a.status <> 'ok' then 0 when a.kind = 'direct' then -a.amount else a.amount end`;
+
 /** Things that must always be true. Run by scripts/check-books.ts and after every database test. */
 const CHECKS: Record<string, string> = {
   "stock differs from its history":
@@ -31,8 +35,10 @@ const CHECKS: Record<string, string> = {
     "select b.id from bills b left join payments p on p.bill_id = b.id and p.at_sale group by b.id having b.paid <> coalesce(sum(p.amount), 0)",
   "more returned than sold":
     "select i.id from bill_items i join credit_note_items r on r.bill_item_id = i.id group by i.id having sum(r.qty) > i.qty",
+  "direct payment or balance change differs from a party's account": adjusted("customer"),
+  "direct payment or balance change differs from a supplier's account": adjusted("supplier"),
   "returns are worth more than the bill":
-    "select b.id from bills b join credit_notes n on n.bill_id = b.id group by b.id having sum(n.total) > b.total",
+    "select b.id from bills b join credit_notes n on n.bill_id = b.id group by b.id having sum(n.total) > b.total - b.freight - b.other_charge",
 };
 
 export async function checkBooks(tx: Tx): Promise<string[]> {
