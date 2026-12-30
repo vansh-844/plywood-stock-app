@@ -4,7 +4,7 @@
  */
 import { calcBill, lineGross, sqft, type BillResult, type Gst, type LineInput } from "./bill-math";
 import { count, sizeText, type Method } from "./labels";
-import { num, parseQty, parseRupees, toInput } from "./money";
+import { inr, num, parseQty, parseRupees, toInput } from "./money";
 
 type Size = { id: string; length: number | null; width: number | null; qty: number };
 export type DraftItem = {
@@ -28,20 +28,24 @@ export type Draft = {
   saleType: "retail" | "wholesale" | null;
   /** Empty: today, whatever day it is when the bill is saved */
   date: string;
-  customerId: string | null; buyer: { name: string; phone: string; address: string };
+  customerId: string | null;
+  /** Retail only: someone without an account. They cannot owe, so they pay the whole bill */
+  walkIn: boolean;
+  buyer: { name: string; phone: string; address: string };
   /** Only used when the customer is from another state: they took the goods at the shop */
   atShop: boolean;
   lines: DraftLine[]; gst: DraftGst; freight: string; other: { amount: string; what: string }; delivery: DraftDelivery;
-  /** An empty amount means "the rest" */
-  pay: DraftPay[]; onCredit: boolean;
+  /** Empty: nothing now, all on credit. An empty amount means "the rest" */
+  pay: DraftPay[];
   note: string; copiedFrom: string | null; heldId: string | null; approvalId: string | null;
 };
 
 export const emptyDraft = (requestId: string): Draft => ({
-  requestId, saleType: null, date: "", customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, freight: "", other: { amount: "", what: "" }, delivery: noDelivery, pay: [], onCredit: false,
+  requestId, saleType: null, date: "", customerId: null, walkIn: false, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, freight: "", other: { amount: "", what: "" }, delivery: noDelivery, pay: [],
   note: "", copiedFrom: null, heldId: null, approvalId: null,
 });
-export const isEmpty = (d: Draft) => !d.lines.length && !d.customerId && !d.buyer.name && !d.note;
+/** How they pay. Credit unless something else is chosen, and cash for a walk-in. */
+export const payOf = (d: Draft): DraftPay[] => (d.walkIn && !d.pay.length ? [{ method: "cash", amount: "", note: "" }] : d.pay);
 
 export const newLine = (key: string, item: DraftItem, size: Size | null, qty = "1"): DraftLine => ({
   key, productId: item.id, stockItemId: size?.id ?? null, cut: !size, length: "", width: "", sheets: "", qty, rate: toInput(item.rate),
@@ -61,11 +65,12 @@ export function hadDiscount(d: Record<string, unknown>): boolean {
   const typed = (x: unknown) => !!Number((x as { discount?: string } | null)?.discount);
   return typed(d) || (Array.isArray(d.lines) && d.lines.some(typed));
 }
-/** Puts an older kept bill in today's shape. */
+/** Puts an older held bill in today's shape. */
 export function readDraft(old: Record<string, unknown>, requestId: string): Draft {
-  const without = (x: object) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== "discount" && k !== "pct"));
+  const without = (x: object) => Object.fromEntries(Object.entries(x).filter(([k]) => !["discount", "pct", "onCredit"].includes(k)));
   const d = { ...emptyDraft(requestId), ...without(old) } as Draft;
-  return { ...d, lines: d.lines.map((l) => without(l) as DraftLine) };
+  // Before walk-ins were chosen by name, a retail bill without a customer was one
+  return { ...d, walkIn: typeof old.walkIn === "boolean" ? old.walkIn : d.saleType === "retail" && !d.customerId, lines: d.lines.map((l) => without(l) as DraftLine) };
 }
 
 /** How many whole sheets a cut size needs, laid out in a simple grid. The person can type another number. */
@@ -81,7 +86,8 @@ export type WorkedLine = {
 };
 export type Worked = {
   lines: WorkedLine[]; ready: boolean; bill: BillResult | null; gst: Gst | null; gstProblem: string; freight: number; other: number; chargeProblem: string;
-  pays: { method: Method; amount: number; note: string }[]; payProblem: string; chosen: boolean; paid: number; credit: number; change: number;
+  /** What each way in `payOf` comes to, and the same without the empty ones */
+  typedPays: number[]; pays: { method: Method; amount: number; note: string }[]; payProblem: string; paid: number; credit: number; change: number;
 };
 
 function workLine(line: DraftLine, item: DraftItem | null): WorkedLine {
@@ -134,23 +140,25 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   const total = bill?.total ?? 0;
 
   let payProblem = "";
-  const typed = d.pay.map((p) => {
+  const pay = payOf(d), typed = pay.map((p) => {
     if (!p.amount.trim()) return null;
     const v = parseRupees(p.amount);
     if (v === null) payProblem = "Check the amount";
     return v ?? 0;
   });
   let rest = Math.max(0, total - typed.reduce((a: number, v) => a + (v ?? 0), 0));
-  const all = d.pay.map((p, i) => {
+  const all = pay.map((p, i) => {
     let amount = typed[i];
     if (amount === null) [amount, rest] = [rest, 0];
     return { method: p.method, amount, note: p.note };
   });
   const got = all.reduce((a, p) => a + p.amount, 0), change = Math.max(0, got - total);
   if (!payProblem && change > all.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0)) payProblem = "This is more than the bill";
+  const credit = Math.max(0, total - got);
+  if (!payProblem && d.walkIn && credit) payProblem = `A walk-in pays in full. Take ${inr(credit)} more, or choose a saved customer`;
   return {
-    lines, ready: linesOk && !gstProblem && !chargeProblem, bill, gst, gstProblem, freight: freight ?? 0, other: other ?? 0, chargeProblem, pays: all.filter((p) => p.amount > 0), payProblem,
-    chosen: d.pay.length > 0 || d.onCredit || (linesOk && total === 0), paid: got - change, credit: Math.max(0, total - got), change,
+    lines, ready: linesOk && !gstProblem && !chargeProblem, bill, gst, gstProblem, freight: freight ?? 0, other: other ?? 0, chargeProblem, typedPays: all.map((p) => p.amount), pays: all.filter((p) => p.amount > 0), payProblem,
+    paid: got - change, credit, change,
   };
 }
 

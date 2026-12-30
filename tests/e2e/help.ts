@@ -57,6 +57,17 @@ export async function pickCustomer(page: Page, name: string) {
   await expect(matches(page).first()).toBeVisible();
   await box.press("Enter");
 }
+/** On a retail bill: no account, pays now. */
+export async function walkIn(page: Page) {
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByRole("option", { name: /Walk-in, no name/ }).click();
+}
+/** Opens the box behind the quiet line next to Save. */
+export async function payBy(page: Page, method: string, amount?: string) {
+  await page.getByRole("button", { name: "Change how they pay" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: method, exact: true }).click();
+  if (amount) await page.getByRole("dialog").getByLabel(`${method} received`).fill(amount);
+}
 export async function openCustomer(page: Page, name: string) {
   await page.goto("/customers");
   await page.getByRole("searchbox").fill(name);

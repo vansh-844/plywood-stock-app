@@ -14,6 +14,8 @@ const party = async (more = {}, t = s) => (await t.owner("saveCustomer", { name:
 const row = async (id: string) => (await s.db<Record<string, unknown>>("select * from bills where id = $1", [id]))[0];
 const items = (billId: string) => s.db<{ id: string }>("select id from bill_items where bill_id = $1 order by line_no", [billId]);
 const paid = (customerId: string, amount: number, paidOn = today(), more = {}) => s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId, amount, method: "cash", paidOn, ...more }] });
+/** The same bill for whoever takes the goods, without the money. */
+const goodsOnly = async (id: string) => written(() => reader(s)(async (c) => billPdf(await q.shop(c), (await q.bill(c, id))!, { rate: false })));
 const paper = async (id: string, t = s) => written(() => reader(t)(async (c) => billPdf(await q.shop(c), (await q.bill(c, id))!)));
 
 describe("freight and another charge", () => {
@@ -300,5 +302,28 @@ describe("a bill from the old records", () => {
     expect(now.number).toMatch(/^\d\d-\d\d\/1$/);
     expect((await reader(t)((c) => q.lastPrices(c, id)))[t.hinge.id]).toEqual({ rate: 4500, day: today() });
     expect((await reader(t)((c) => gstReport(c, "2025-02"))).sales).toMatchObject({ bills: 1, charges: 0 });
+  });
+});
+
+describe("printing with and without rate", () => {
+  it("shows the driver on both, and no money at all without rate", async () => {
+    const driver = await s.owner("saveDriver", { name: "Raju", phone: "9810000099", vehicle: "DL1LX4521" });
+    const b = await sell(s.worker, { customerId: await party(), lines: [s.hinges(10)], freight: 25000, other: { amount: 10000, what: "Loading" }, note: "Call first", payments: cash(8100), delivery: { date: today(), at: "Site 4", driverId: driver.id, vehicle: "DL1LX4521" } });
+    const full = (await paper(b.id)).all, goods = (await goodsOnly(b.id)).all;
+    for (const text of [b.number, "Raju", "Phone 98100 00099", "Vehicle DL1LX4521", "Deliver at: Site 4", "Remarks: Call first", "SS hinge", "10 pieces"]) {
+      expect(full).toContain(text);
+      expect(goods).toContain(text);
+    }
+    for (const text of ["Rate", "Taxable value", "CGST", "Freight", "Loading", "Total", "₹881", "Cash ₹81", "On credit", "Balance before this bill"]) {
+      expect(full).toContain(text);
+      expect(goods).not.toContain(text);
+    }
+    expect(goods).not.toMatch(/₹|\d\.\d\d|Rupees|GST %|18%|TAX INVOICE/);
+  });
+
+  it("leaves the driver out when there is none", async () => {
+    const b = await sell(s.worker, { customerId: null, lines: [s.hinges(1)], payments: cash(5300) });
+    expect((await paper(b.id)).all).not.toContain("Driver");
+    expect((await goodsOnly(b.id)).all).not.toContain("Driver");
   });
 });

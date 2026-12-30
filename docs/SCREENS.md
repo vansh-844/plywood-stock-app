@@ -7,8 +7,10 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 - One main button, black, at the bottom. On a phone it stays above the menu (`.bar`). When money goes out it is orange.
 - Six places only: Sales, Purchase, Parties, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
 - Sales and Purchase show today's list first. Making a new one is a page of its own, without the list.
-- New bill asks Retail or Wholesale, then is "search and go": type, Enter, count, Enter. It must work without a mouse on the laptop and with one thumb on a phone.
-- Show the effect before saving: what they will owe, change to give back, stock left. The ways to pay are always in sight, never behind a button.
+- New bill asks Retail or Wholesale, then is one page in the order people work: party, items, driver, extras. It must work without a mouse on the laptop (party, Enter, item, Enter, count, Enter, Enter on an empty item box goes to the driver, then to Save) and with one thumb on a phone.
+- Leaving New bill clears all of it, retail or wholesale too. With items on it, it asks first: stay, hold it for later, or leave and clear (`useLeave`). A held bill that was not changed does not ask.
+- After a bill is saved: Print with rate, Print without rate, New bill, Close.
+- Show the effect before saving: what they will owe, change to give back, stock left. On New bill credit is already chosen, so how they pay is one quiet line next to Save, with a Change button.
 - Say what is wrong next to where it is wrong, and what to do. Never clear what was typed.
 - Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later. Ask with `Confirm`, not with the browser's own box.
 - Buttons and rows are at least 44 px high. Body text is 16 px, and nothing is smaller than 13 px.
@@ -41,5 +43,6 @@ The fonts are Figtree for English and Anek Devanagari for names typed in Hindi, 
 | `SearchBox`, `Finish` | The large box on top of a list, and the screen after a save |
 | `Front` | Where people sign in |
 | `call`, `useCall` | Saving, with the busy state and the error |
-| `useStored` | Typing that survives a closed tab |
+| `useStored` | Typing that survives a closed tab. Used by Payments, not by New bill |
+| `useLeave` | Asks before a page with something typed on it is left: links, the back button, closing the tab |
 | `Print`, `Send` | A PDF to the printer or to WhatsApp |

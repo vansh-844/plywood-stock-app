@@ -42,6 +42,8 @@ The message goes to "Phone for override requests" under Shop details, or else to
 
 A walk-in bill has no account, so the limit does not see it, but a walk-in must pay in full.
 
+Every bill starts on credit, for saved retail customers too. Only a walk-in, chosen by name in the customer box, starts as cash in full. Old dues can be taken from New bill itself ("Take a payment now"), because going to Payments would clear the bill.
+
 ## Payment days
 
 How many days a party has to pay a bill. One usual number for the shop (30 to start), which each party can have changed. It only shows who has to pay today or is late, under Parties and on Today. **It never stops a bill.** Days count from the bill's date, or the "Since" date of dues from before this app. (Until 30 Dec 2026 a days limit did stop bills. The owner said the two are one thing.)
@@ -51,6 +53,10 @@ How many days a party has to pay a bill. One usual number for the shop (30 to st
 - Every new bill is retail or wholesale, asked first and saved (`bills.sale_type`). Bills from before have neither. A wholesale bill needs a party by name. Say "party" for wholesale buyers and "customer" for retail ones.
 - Remarks print on the bill. Delivery date, place, driver and vehicle are optional and can be changed later. A driver is kept once and can have many vehicles.
 - A purchase adds stock and adds its total to what the shop owes the supplier. Workers enter the counts. Only the owner sees rates, totals and supplier balances, and can fill in rates later. An item with no rate counts as nothing until then.
+
+## Printing with and without rate
+
+A bill prints with rate, or without for whoever takes the goods (`?rate=no`, `billPdf(..., { rate: false })`). Without rate leaves out every bit of money: rates, amounts, GST, freight and charges, total, payments and the balance. It is headed BILL, never TAX INVOICE. Both show the driver's name, phone and vehicle, when there is a driver.
 
 ## The balance on a bill
 

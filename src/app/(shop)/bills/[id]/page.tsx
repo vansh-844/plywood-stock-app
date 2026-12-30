@@ -33,7 +33,7 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
   return (
     <>
       <Head title={`Bill ${b.number}`} sub={`${fullDay(b.day)}, by ${b.by}`} back="/">
-        <Print url={url} /><Send url={url} name={`Bill ${b.number}`} phone={b.customerPhone || b.phone} text={`${s.name}: bill ${b.number}, ${inr(b.total)}`} />
+        <Print url={url}>Print with rate</Print><Print url={`${url}?rate=no`}>Print without rate</Print><Send url={url} name={`Bill ${b.number}`} phone={b.customerPhone || b.phone} text={`${s.name}: bill ${b.number}, ${inr(b.total)}`} />
       </Head>
       {!ok && <Note>Cancelled by {b.cancelledBy} on {showTime(b.cancelledAt!)}. {b.cancelReason}</Note>}
       <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_340px]">

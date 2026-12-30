@@ -33,7 +33,7 @@ describe("a bill while it is typed", () => {
     expect([go("item"), go("percent", "5"), go("amount", "100.50"), go("none")].map((w) => w.bill?.total)).toEqual([4_154_00, 3_696_00, 3_621_00, 3_520_00]);
     expect(go("amount", "")).toMatchObject({ ready: false, gstProblem: "Enter the GST amount" });
   });
-  it("opens a bill kept from when discounts were given, without the discount", () => {
+  it("opens a bill held from when discounts were given, without the discount", () => {
     const old = { requestId: "x", lines: [{ ...sheet("1"), discount: "10", pct: true }], discount: "", pct: false, pay: [], customerId: "c" };
     expect(hadDiscount(old)).toBe(true);
     expect(hadDiscount({ ...old, lines: [{ ...sheet("1"), discount: "", pct: false }] })).toBe(false);
@@ -60,7 +60,7 @@ describe("a bill while it is typed", () => {
     for (const what of ["", "  "]) expect(go({ other: { amount: "50", what } })).toMatchObject({ ready: false, chargeProblem: "Write what the other charge is for" });
     expect(go({ other: { amount: "", what: "Loading" } })).toMatchObject({ ready: true, chargeProblem: "" });
   });
-  it("opens a bill kept from before there was freight", () => {
+  it("opens a bill held from before there was freight", () => {
     const { freight, other, ...old } = draft({ saleType: "wholesale", lines: [sheet("1")] });
     expect([freight, other]).toEqual(["", { amount: "", what: "" }]);
     const d = readDraft(JSON.parse(JSON.stringify(old)), "new"), w = workOut(d, items, false);
@@ -88,7 +88,21 @@ describe("a bill while it is typed", () => {
     expect(workOut(draft({ ...one, pay: [pay("cash", "5000")] }), items, false)).toMatchObject({ paid: 4_154_00, change: 846_00, payProblem: "" });
     expect(workOut(draft({ ...one, pay: [pay("upi", "5000")] }), items, false).payProblem).toBe("This is more than the bill");
     expect(workOut(draft({ ...one, pay: [pay("cash", "154")] }), items, false).credit).toBe(4_000_00);
-    expect(workOut(draft(one), items, false).chosen).toBe(false);
+    expect(workOut(draft(one), items, false)).toMatchObject({ pays: [], paid: 0, credit: 4_154_00, payProblem: "" }); // credit, without choosing anything
+  });
+  it("makes a walk-in pay in full, in cash unless something else is chosen", () => {
+    const walk = { lines: [sheet("1")], saleType: "retail" as const, walkIn: true };
+    expect(workOut(draft(walk), items, false)).toMatchObject({ pays: [{ method: "cash", amount: 4_154_00 }], credit: 0, payProblem: "" });
+    expect(workOut(draft({ ...walk, pay: [{ method: "upi", amount: "4000", note: "" }] }), items, false).payProblem).toBe("A walk-in pays in full. Take ₹154 more, or choose a saved customer");
+  });
+  it("opens a bill held before walk-ins were chosen by name", () => {
+    const { walkIn, ...old } = draft({ saleType: "retail" });
+    expect(walkIn).toBe(false);
+    expect(readDraft({ ...old, onCredit: true }, "new")).toMatchObject({ walkIn: true });
+    expect(readDraft({ ...old, onCredit: true }, "new")).not.toHaveProperty("onCredit");
+    expect(readDraft({ ...old, customerId: "c" }, "new").walkIn).toBe(false);
+    expect(readDraft({ ...old, saleType: "wholesale" }, "new").walkIn).toBe(false);
+    expect(readDraft(draft({ saleType: "retail" }), "new").walkIn).toBe(false); // today's bills say it themselves
   });
 });
 

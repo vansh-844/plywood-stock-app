@@ -16,13 +16,13 @@ export type Person = { kind: "customer" | "supplier"; id: string; name: string; 
 export const owesText = (n: number) => (n > 0 ? `Owes ${inr(n)}` : n < 0 ? `Shop owes them ${inr(-n)}` : "Owes nothing");
 
 /** Finds a party or supplier by any word of the name or by phone number. */
-export function PersonPicker({ people, text, onText, onPick, onNew, label, showLabel, placeholder, invalid, inputRef, autoFocus, onKey, newWord = "party" }: {
+export function PersonPicker({ people, text, onText, onPick, onNew, label, showLabel, placeholder, invalid, inputRef, autoFocus, onKey, newWord = "party", first }: {
   people: Person[]; text: string; onText: (t: string) => void; onPick: (p: Person) => void; onNew?: (typed: string) => void; label: string; showLabel?: boolean; placeholder?: string; invalid?: boolean;
-  inputRef?: React.Ref<HTMLInputElement>; autoFocus?: boolean; onKey?: (e: React.KeyboardEvent<HTMLInputElement>) => void; newWord?: string;
+  inputRef?: React.Ref<HTMLInputElement>; autoFocus?: boolean; onKey?: (e: React.KeyboardEvent<HTMLInputElement>) => void; newWord?: string; first?: Parameters<typeof Combo>[0]["first"];
 }) {
   const found = text.trim() ? findPeople(text, people, 7) : people.slice(0, 5);
   return (
-    <Combo icon="user" label={label} showLabel={showLabel} text={text} onText={onText} placeholder={placeholder} invalid={invalid} inputRef={inputRef} autoFocus={autoFocus} onKey={onKey}
+    <Combo icon="user" first={first} label={label} showLabel={showLabel} text={text} onText={onText} placeholder={placeholder} invalid={invalid} inputRef={inputRef} autoFocus={autoFocus} onKey={onKey}
       options={found} keyOf={(p) => p.kind + p.id} onPick={onPick}
       extra={onNew && text.trim() ? { label: `Add ${text.trim()} as a new ${newWord}`, onPick: () => onNew(text.trim()) } : undefined}
       render={(p) => (

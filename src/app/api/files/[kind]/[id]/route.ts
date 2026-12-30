@@ -29,7 +29,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   if (!isId(id)) notFound();
   if (kind === "bill") {
     const [s, b] = await read(async (ctx) => [await q.shop(ctx), await q.bill(ctx, id)] as const);
-    if (b) return pdf(billPdf(s, b), `Bill-${b.number}`);
+    const rate = req.nextUrl.searchParams.get("rate") !== "no";
+    if (b) return pdf(billPdf(s, b, { rate }), `Bill-${b.number}${rate ? "" : "-without-rate"}`);
   } else if (kind === "return") {
     const [s, n] = await read(async (ctx) => [await q.shop(ctx), await q.creditNote(ctx, id)] as const);
     if (n) return pdf(creditNotePdf(s, n), `Credit-note-${n.number}`);

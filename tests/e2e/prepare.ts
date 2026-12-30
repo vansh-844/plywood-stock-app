@@ -16,7 +16,7 @@ async function main() {
   await db.query("create database shop_e2e");
   await db.end();
   await migrate(url, process.env.DATABASE_URL!, () => {});
-  await Promise.all(Array.from({ length: 32 }, (_, i) => seed(url, String(9_000_000_001 + i))));
+  await Promise.all(Array.from({ length: 35 }, (_, i) => seed(url, String(9_000_000_001 + i))));
   await closePool();
 }
 main();
