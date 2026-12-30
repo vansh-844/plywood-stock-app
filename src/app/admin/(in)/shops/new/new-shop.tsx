@@ -16,12 +16,12 @@ export function NewShop() {
       const { id } = await call("createShop", { requestId, ...v });
       router.replace(`/admin/shops/${id}?new=1`);
     }))}>
-      <section className="card space-y-4">
+      <section className="panel space-y-4">
         <h2>The shop</h2>
         <Field label="Shop name"><input className="field" required maxLength={120} autoComplete="off" value={v.name} onChange={set("name")} /></Field>
         <Field label="State"><select className="field" required value={v.stateCode} onChange={set("stateCode")}><option value="">Choose</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field>
       </section>
-      <section className="card space-y-4">
+      <section className="panel space-y-4">
         <h2>Its owner</h2>
         <Field label="Owner's name"><input className="field" required maxLength={120} autoComplete="off" value={v.ownerName} onChange={set("ownerName")} /></Field>
         <Field label="Owner's phone number" hint="They sign in with this"><input className="field" type="tel" required maxLength={16} autoComplete="off" value={v.phone} onChange={set("phone")} /></Field>
@@ -29,7 +29,7 @@ export function NewShop() {
         <Field label="PIN for the owner" hint="4 to 6 digits. For saying yes on a worker's screen"><input className="field" inputMode="numeric" required minLength={4} maxLength={6} autoComplete="off" value={v.pin} onChange={set("pin")} /></Field>
       </section>
       <Problem error={error} />
-      <button className="btn btn-main w-full" disabled={busy}>{busy ? "Saving" : "Create shop"}</button>
+      <button className="btn btn-main min-h-[60px] w-full" disabled={busy}>{busy ? "Saving" : "Create shop"}</button>
     </form>
   );
 }

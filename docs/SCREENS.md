@@ -4,17 +4,17 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 
 ## Rules for a screen
 
-- One main button, blue, at the bottom. On a phone it stays above the menu (`.bar`).
-- Five places only: Bill, Customers, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them.
+- One main button, black, at the bottom. On a phone it stays above the menu (`.bar`). When money goes out it is orange.
+- Five places only: Bill, Customers, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
 - New bill is "search and go": type, Enter, count, Enter. It must work without a mouse on the laptop and with one thumb on a phone.
-- Show the effect before saving: what they will owe, change to give back, stock left.
+- Show the effect before saving: what they will owe, change to give back, stock left. The ways to pay are always in sight, never behind a button.
 - Say what is wrong next to where it is wrong, and what to do. Never clear what was typed.
-- Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later.
-- Buttons and rows are at least 44 px high. Body text is 17 px.
+- Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later. Ask with `Confirm`, not with the browser's own box.
+- Buttons and rows are at least 44 px high. Body text is 16 px, and nothing is smaller than 13 px.
 - Orange is for warnings and money going out. Never use colour alone, always a word too.
 - Check at 390 px and 1280 px wide.
 
-- The super admin's pages (`/admin`) have no bottom menu. Inside a shop they see the shop's own screens, with "← All shops" at the top.
+- The super admin's pages (`/admin`) have no menu, only a black bar on top. Inside a shop they see the shop's own screens, with "All shops" at the top.
 
 ## Words
 
@@ -22,16 +22,21 @@ Use the shop's words, short and plain: "owes", "came in", "running low", "on cre
 
 ## Looks
 
-Colours and sizes are in `src/app/globals.css`. Use its classes (`btn`, `btn-main`, `card`, `list`, `row`, `field`, `chip`, `tag`, `warn`, `good`) before writing new styles. The font is Hind, for both English and Hindi names.
+Colours and sizes are in `src/app/globals.css`. Use its classes (`btn`, `btn-main`, `list`, `row`, `panel`, `field`, `chip`, `opt`, `seg`, `tag`, `note`) before writing new styles. Pages are white. Lists have lines, not boxes, and a picture in front of each row. One number that matters goes on a grey `panel` in large type. Boxes to type in are grey on white and white on grey, which `--fill` takes care of.
+
+The fonts are Figtree for English and Anek Devanagari for names typed in Hindi, both in `src/fonts`. Printed bills use Hind, in `assets/fonts`.
 
 ## Shared parts (`src/ui/`)
 
 | Part | For |
 |---|---|
+| `Icon`, `Pic`, `Avatar` | Line pictures, a picture on a tile, and the letters of a name on a colour. Always next to words |
 | `Combo` | Search box with a list. `ItemPicker` and `PersonPicker` are built on it |
-| `Num`, `Rupees`, `Discount`, `Methods` | Number boxes. Text type, so scrolling never changes a number |
-| `Dialog`, `ReasonDialog` | A box over the page, and one that asks why |
-| `Field`, `Problem`, `Head`, `Tile`, `Empty` | Labels, errors, page titles, figures, empty lists |
+| `Num`, `Rupees`, `Discount`, `Stepper`, `Methods` | Number boxes, one with minus and plus, and the ways to pay. Text type, so scrolling never changes a number |
+| `Dialog`, `Confirm`, `ReasonDialog` | A box over the page (a sheet from the bottom on a phone), one that asks if you are sure, and one that asks why |
+| `Field`, `Problem`, `Note`, `Head`, `H2`, `Words`, `Tile`, `More`, `Empty` | Labels, errors, messages, titles, the words of a row, figures, parts that open, empty lists |
+| `SearchBox`, `Finish` | The large box on top of a list, and the screen after a save |
+| `Front` | Where people sign in |
 | `call`, `useCall` | Saving, with the busy state and the error |
 | `useStored` | Typing that survives a closed tab |
 | `Print`, `Send` | A PDF to the printer or to WhatsApp |

@@ -5,6 +5,7 @@ import { find } from "@/lib/search";
 import type { Item, Size } from "@/server/queries";
 import { wide } from "./call";
 import { Combo } from "./combo";
+import { goodsIcon, Pic } from "./icons";
 
 export const itemWords = (i: Item) => [i.name, i.category, i.brand, i.grade].join(" ");
 type Pick = { item: Item; size: Size };
@@ -23,14 +24,15 @@ export function ItemPicker({ items, text, onText, onPick, label = "Add an item",
       render={({ item, size }) => {
         const sizes = flat ? [size] : item.sizes, none = sizes.every((s) => s.qty <= 0);
         return (
-          <span className="flex items-center justify-between gap-3">
-            <span className="min-w-0">
-              <span className="block font-medium">{item.name}{flat && size.length ? `, ${sizeText(size, item.dimUnit)}` : ""}</span>
-              <span className={`block text-[15px] ${none ? "font-medium text-orange" : "text-muted"}`}>
+          <span className="flex items-center gap-3">
+            <Pic name={goodsIcon(item.word)} />
+            <span className="min-w-0 flex-1">
+              <span className="name">{item.name}{flat && size.length ? `, ${sizeText(size, item.dimUnit)}` : ""}</span>
+              <span className={none ? "bad" : "hint block"}>
                 {none ? "None in stock" : item.unit === "sqft" && !flat ? sizes.filter((s) => s.qty > 0).map((s) => `${s.qty} of ${sizeText(s, item.dimUnit)}`).join(", ") : `${count(sizes[0].qty, item.word)} in stock`}
               </span>
             </span>
-            <span className="num">{inr(item.rate)}<span className="hint"> / {rateUnit(item.unit, item.word)}</span></span>
+            <span className="num font-bold">{inr(item.rate)}<span className="font-medium text-muted"> / {rateUnit(item.unit, item.word)}</span></span>
           </span>
         );
       }} />

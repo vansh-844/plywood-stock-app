@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
+import { Icon } from "./icons";
 
-/** Prints our own PDF. A phone opens it instead, since phones print from the PDF viewer. */
-export function Print({ url, className = "btn", children = "Print" }: { url: string; className?: string; children?: string }) {
+/** Prints our own PDF. With `label` it is only a picture. A phone opens it instead, since phones print from the PDF viewer. */
+export function Print({ url, className = "btn", children = "Print", label }: { url: string; className?: string; children?: string; label?: string }) {
   function print() {
     if (window.matchMedia("(pointer: coarse)").matches) return void window.open(url, "_blank");
     document.getElementById("print-frame")?.remove();
@@ -20,7 +21,7 @@ export function Print({ url, className = "btn", children = "Print" }: { url: str
     f.src = url;
     document.body.append(f);
   }
-  return <button type="button" className={className} onClick={print}>{children}</button>;
+  return <button type="button" className={className} onClick={print} aria-label={label}><Icon name="print" size={19} />{!label && children}</button>;
 }
 
 /**
@@ -56,7 +57,7 @@ export function Send({ url, name, text, phone, className = "btn", children = "Se
   }
   return (
     <>
-      <button type="button" className={className} onClick={send} disabled={state === "busy"}>{state === "busy" ? "Getting it ready" : children}</button>
+      <button type="button" className={className} onClick={send} disabled={state === "busy"}><Icon name="send" size={19} />{state === "busy" ? "Getting it ready" : children}</button>
       <span role="status" className={state === "saved" || state === "failed" ? "hint basis-full" : "sr-only"}>
         {state === "saved" && "The PDF is in your downloads. Attach it in WhatsApp."}
         {state === "failed" && "Could not get the PDF. Check the internet and try again."}

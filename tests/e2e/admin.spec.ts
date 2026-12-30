@@ -32,7 +32,7 @@ test("the super admin creates a shop, its owner signs in, forgets the password a
   const his = await (await browser.newContext()).newPage();
   await signInAs(his, "8000000001", "first-pass-1");
   await expect(his.getByRole("link", { name: "Meena" })).toBeVisible();
-  await expect(his.getByRole("link", { name: "← All shops" })).toHaveCount(0);
+  await expect(his.getByRole("link", { name: "All shops", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: /Meena/ }).click();
   await page.getByLabel(/New password/).fill("second-pass-2");
@@ -47,8 +47,8 @@ test("the super admin creates a shop, its owner signs in, forgets the password a
   await expect(his.getByRole("link", { name: "Meena" })).toBeVisible();
 
   // Switched off: out at once, and back when it is on again
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Switch off", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Switch off", exact: true }).click();
   await expect(page.getByRole("button", { name: "Switch on" })).toBeVisible();
   await his.goto("/customers");
   await expect(his).toHaveURL(/sign-in/);

@@ -32,11 +32,11 @@ test.describe("at the super admin's address", () => {
     await superAdmin(page);
     await page.getByRole("link", { name: /^Manage/ }).first().click();
     await page.getByRole("button", { name: "Work in this shop" }).click();
-    await expect(page.getByRole("link", { name: "← All shops" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All shops", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Customers" }).click();
     await expect(page).toHaveURL(`${ADMIN}/customers`);
-    await page.getByRole("link", { name: "← All shops" }).click();
-    await expect(page.getByRole("heading", { name: "All shops" })).toBeVisible();
+    await page.getByRole("link", { name: "All shops", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "All shops", exact: true })).toBeVisible();
     await page.goto("/admin/me");
     await page.getByRole("button", { name: /Sign out/ }).click();
     await expect(page).toHaveURL(`${ADMIN}/admin/sign-in`);

@@ -6,10 +6,11 @@ import { returnShare, toRupee } from "@/lib/bill-math";
 import { count, sizeText, type Method } from "@/lib/labels";
 import { inr, parseQty } from "@/lib/money";
 import type { Bill } from "@/server/queries";
-import { Field, Head, Problem } from "@/ui/bits";
+import { Field, Finish, Head, Problem, Words } from "@/ui/bits";
 import { call, newId, useCall } from "@/ui/call";
-import { Methods, Num } from "@/ui/fields";
+import { Methods, Stepper } from "@/ui/fields";
 import { Print } from "@/ui/files";
+import { goodsIcon, Pic } from "@/ui/icons";
 import { PinBox } from "@/ui/people";
 
 export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: number; canRefund: boolean }) {
@@ -33,48 +34,43 @@ export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: numb
 
   if (done)
     return (
-      <div className="mx-auto w-full max-w-md space-y-4 pt-6" role="status">
-        <h1>Return {done.number} is saved</h1>
-        <p className="card text-3xl font-semibold">{inr(done.total)}<span className="mt-1 block text-[17px] font-normal text-muted">{settle === "refund" ? "Give this back to the customer" : `Taken off what ${bill.name} owes`}</span></p>
-        <div className="flex gap-3 *:flex-1"><Print url={`/api/files/return/${done.id}`} /><Link className="btn" href={`/bills/${bill.id}`}>Open the bill</Link></div>
-      </div>
+      <Finish title={`Return ${done.number} is saved`} amount={inr(done.total)} sub={settle === "refund" ? "Give this back to the customer" : `Taken off what ${bill.name} owes`}>
+        <div className="grid grid-cols-2 gap-2.5"><Print className="btn btn-big" url={`/api/files/return/${done.id}`} /><Link className="btn btn-big" href={`/bills/${bill.id}`}>Open the bill</Link></div>
+      </Finish>
     );
   return (
-    <form className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4"
+    <form className="page max-w-[720px]"
       onSubmit={(e) => (e.preventDefault(), run(async () => {
         setDone(await call("returnItems", { requestId, billId: bill.id, items: back.map((x) => ({ billItemId: x.l.id, qty: x.n })), restock, settle, method, reason, ownerPin: pin || null }));
         router.refresh();
       }))}>
-      <Head title="Return items" sub={`Bill ${bill.number}, ${bill.name || "Walk-in"}`} back={`/bills/${bill.id}`}>
-        <button type="button" className="btn btn-small" onClick={() => setQty(Object.fromEntries(lines.map((x) => [x.l.id, String(x.max)])))}>Everything came back</button>
-      </Head>
+      <Head title="Return items" sub={`Bill ${bill.number}, ${bill.name || "Walk-in"}`} back={`/bills/${bill.id}`} />
+      <button type="button" className="btn self-start" onClick={() => setQty(Object.fromEntries(lines.map((x) => [x.l.id, String(x.max)])))}>Everything came back</button>
       <div className="list">
         {lines.map(({ l, text, max, bad }) => (
           <div key={l.id} className="row flex-wrap">
-            <span className="min-w-44 flex-1"><span className="block font-medium">{l.name}</span><span className="hint block">{[sizeText(l, l.dimUnit), `${count(max, l.word)} can come back`].filter(Boolean).join(", ")}</span>{bad && <span className="block text-[15px] font-medium text-orange">{bad}</span>}</span>
-            <span className="flex items-center gap-2">
-              <button type="button" className="btn w-12 px-0 text-2xl" aria-label={`One less ${l.name}`} onClick={() => setQty({ ...qty, [l.id]: String(Math.max(0, (parseQty(text) ?? 0) - 1) || "") })}>−</button>
-              <Num aria-label={`How many ${l.name} came back`} className="w-20! text-center font-semibold" placeholder="0" value={text} bad={!!bad} onChange={(e) => (setQty({ ...qty, [l.id]: e.target.value }), setError(null))} />
-              <button type="button" className="btn w-12 px-0 text-2xl" aria-label={`One more ${l.name}`} onClick={() => setQty({ ...qty, [l.id]: String(Math.min(max, (parseQty(text) ?? 0) + 1)) })}>+</button>
+            <Pic name={goodsIcon(l.word)} />
+            <Words className="min-w-44" name={l.name} sub={[sizeText(l, l.dimUnit), `${count(max, l.word)} can come back`].filter(Boolean).join(", ")} bad={bad} />
+            <span className="max-md:ml-auto">
+              <Stepper small item={l.name} label={`How many ${l.name} came back`} placeholder="0" value={text} bad={!!bad} onChange={(e) => (setQty({ ...qty, [l.id]: e.target.value }), setError(null))}
+                onStep={(by) => setQty({ ...qty, [l.id]: by < 0 ? String(Math.max(0, (parseQty(text) ?? 0) - 1) || "") : String(Math.min(max, (parseQty(text) ?? 0) + 1)) })} />
             </span>
           </div>
         ))}
       </div>
-      <fieldset className="card space-y-2"><legend className="sr-only">Condition</legend>
-        <p className="label">Can it be sold again?</p>
+      <fieldset><legend className="mb-2 text-[17px] font-bold">Can it be sold again?</legend>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="chip rounded-xl" aria-pressed={restock} onClick={() => setRestock(true)}>Yes, back in stock</button>
-          <button type="button" className="chip rounded-xl" aria-pressed={!restock} onClick={() => setRestock(false)}>No, damaged</button>
+          <button type="button" className="opt" aria-pressed={restock} onClick={() => setRestock(true)}>Yes, back in stock</button>
+          <button type="button" className="opt" aria-pressed={!restock} onClick={() => setRestock(false)}>No, damaged</button>
         </div>
-        {cut && restock && <p className="hint">Cut pieces do not go back in stock, since they are no longer full sheets.</p>}
+        {cut && restock && <p className="hint mt-2">Cut pieces do not go back in stock, since they are no longer full sheets.</p>}
       </fieldset>
-      <fieldset className="card space-y-3"><legend className="sr-only">Money</legend>
-        <p className="label">What about the money?</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {bill.customerId && <button type="button" className="chip rounded-xl" aria-pressed={settle === "balance"} onClick={() => setSettle("balance")}>Take off what they owe</button>}
-          <button type="button" className="chip rounded-xl" aria-pressed={settle === "refund"} onClick={() => setSettle("refund")}>Give money back</button>
+      <fieldset><legend className="mb-2 text-[17px] font-bold">What about the money?</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {bill.customerId && <button type="button" className="opt" aria-pressed={settle === "balance"} onClick={() => setSettle("balance")}>Take off what they owe</button>}
+          <button type="button" className="opt" aria-pressed={settle === "refund"} onClick={() => setSettle("refund")}>Give money back</button>
         </div>
-        {settle === "refund" && <><Methods label="Given back by" value={method} onPick={setMethod} />{!canRefund && <PinBox value={pin} onChange={setPin} />}</>}
+        {settle === "refund" && <div className="mt-2.5 space-y-3"><Methods label="Given back by" value={method} onPick={setMethod} />{!canRefund && <PinBox value={pin} onChange={setPin} />}</div>}
       </fieldset>
       <Field label="Note"><input className="field" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Why it came back, if useful" /></Field>
       <Problem error={error} />

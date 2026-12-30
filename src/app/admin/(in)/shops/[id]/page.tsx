@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { STATES } from "@/lib/gst";
 import { owners, shops } from "@/server/admin";
 import { readAsAdmin } from "@/server/auth";
-import { Head } from "@/ui/bits";
+import { Head, Note } from "@/ui/bits";
 import { OpenShop } from "../../open-shop";
 import { Owners } from "./owners";
 import { Switch } from "./switch";
@@ -21,10 +21,10 @@ export default async function Page({ params, searchParams }: PageProps<"/admin/s
   return (
     <>
       <Head title={shop.name} sub={STATES[shop.stateCode]} back="/admin">{!shop.active && <span className="tag tag-warn">Switched off</span>}</Head>
-      {isNew && <p role="status" className="good">The shop is ready. {people[0]?.name} can sign in now{at} with their phone number and password. Next, fill in the shop details for the bills.</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <OpenShop id={shop.id} name={shop.name} look="btn btn-main">Work in this shop</OpenShop>
-        <OpenShop id={shop.id} name={shop.name} look="btn" to="/settings/shop">Shop details</OpenShop>
+      {isNew && <Note kind="good" role="status">The shop is ready. {people[0]?.name} can sign in now{at} with their phone number and password. Next, fill in the shop details for the bills.</Note>}
+      <div className="grid gap-2.5 md:grid-cols-2 md:gap-3">
+        <OpenShop id={shop.id} name={shop.name} look="btn btn-main min-h-[58px]">Work in this shop</OpenShop>
+        <OpenShop id={shop.id} name={shop.name} look="btn btn-big min-h-[58px]" to="/settings/shop">Shop details</OpenShop>
       </div>
       <p className="hint">You can do everything the owner can. The shop&apos;s history shows that it was you.</p>
       <Owners shopId={shop.id} owners={people} />

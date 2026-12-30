@@ -6,7 +6,8 @@ import { inr } from "@/lib/money";
 import { read } from "@/server/auth";
 import { isOwner, mayPayOut } from "@/server/context";
 import * as q from "@/server/queries";
-import { Empty, Head } from "@/ui/bits";
+import { Empty, Head, Words } from "@/ui/bits";
+import { Avatar, Pic } from "@/ui/icons";
 import { CancelPayment } from "./cancel-payment";
 import { PaymentsForm } from "./payments-loader";
 
@@ -28,40 +29,39 @@ export default async function Page({ searchParams }: PageProps<"/payments">) {
     <>
       <Head title="Payments" />
       {data.payOut && (
-        <nav aria-label="Which way" className="grid grid-cols-2 gap-2 md:max-w-md">
-          <Link href="/payments" className="chip rounded-xl" aria-current={out ? undefined : "page"}>Money received</Link>
-          <Link href="/payments?out=1" className={`chip rounded-xl ${out ? "border-orange! bg-orange!" : ""}`} aria-current={out ? "page" : undefined}>Money paid out</Link>
+        <nav aria-label="Which way" className="seg md:w-[440px]">
+          <Link href="/payments" className={out ? "" : "bg-ink! text-white"} aria-current={out ? undefined : "page"}>Money received</Link>
+          <Link href="/payments?out=1" className={out ? "bg-orange! text-white" : ""} aria-current={out ? "page" : undefined}>Money paid out</Link>
         </nav>
       )}
       <PaymentsForm key={data.storeKey} storeKey={data.storeKey} direction={out ? "out" : "in"} today={today} owner={owner} shopState={data.shop.stateCode} defaultLimit={data.shop.defaultCreditLimit}
         people={[...data.suppliers.map((s) => ({ ...s, kind: "supplier" as const })), ...data.customers.map((c) => ({ kind: "customer" as const, id: c.id, name: c.name, phone: c.phone, balance: c.balance }))]}
         saved={ok.map((r) => ({ who: r.customerId ?? r.supplierId ?? "", amount: r.amount, day: r.day }))}
         start={{ person: String(p.customer ?? p.supplier ?? "") || null, bill: data.bill }} />
-      <section className="space-y-3" aria-label="Saved payments">
-        <div className="flex flex-wrap items-end gap-3">
-          <h2 className="flex-1 pb-2">{out ? "Paid out" : "Received"}, {day === today ? "today" : showDay(day, today)}</h2>
-          <form className="flex items-end gap-2">{out && <input type="hidden" name="out" value="1" />}
-            <label><span className="sr-only">Another day</span><input type="date" name="day" className="field" defaultValue={day} max={today} /></label><button className="btn">Show</button></form>
+      <section aria-label="Saved payments" className="mt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <h2>{out ? "Paid out" : "Received"}, {day === today ? "today" : showDay(day, today)}</h2>
+          <form className="flex items-center gap-2">{out && <input type="hidden" name="out" value="1" />}
+            <label><span className="sr-only">Another day</span><input type="date" name="day" className="field field-small font-medium" defaultValue={day} max={today} /></label><button className="btn">Show</button></form>
         </div>
-        {rows.length > 0 && <p className="hint">{inr(ok.reduce((a, r) => a + r.amount, 0))} in all. {METHODS.map((m) => [m, ok.filter((r) => r.method === m).reduce((a, r) => a + r.amount, 0)] as const).filter(([, n]) => n).map(([m, n]) => `${METHOD_NAME[m]} ${inr(n)}`).join(", ")}</p>}
+        {rows.length > 0 && <p className="hint mt-1.5 text-[15px]">{inr(ok.reduce((a, r) => a + r.amount, 0))} in all. {METHODS.map((m) => [m, ok.filter((r) => r.method === m).reduce((a, r) => a + r.amount, 0)] as const).filter(([, n]) => n).map(([m, n]) => `${METHOD_NAME[m]} ${inr(n)}`).join(", ")}</p>}
         {rows.length ? (
           <div className="list">
             {rows.map((r) => (
-              <div key={r.id} className={`row flex-wrap ${r.status === "ok" ? "" : "text-muted"}`}>
-                <span className="min-w-44 flex-1">
-                  <Link className="font-medium underline-offset-2 hover:underline" href={r.customerId ? `/customers/${r.customerId}` : r.supplierId ? `/suppliers/${r.supplierId}` : "/payments"}>{r.name}</Link>
-                  <span className="hint block">{[r.number, METHOD_NAME[r.method], r.day !== day && `paid on ${showDay(r.day, today)}`, r.billNumber && `for bill ${r.billNumber}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")}</span>
-                  {r.status !== "ok" && <span className="tag">Cancelled. {r.cancelReason}</span>}
-                </span>
-                <span className={`num font-semibold ${r.status === "ok" ? "" : "line-through"}`}>{inr(r.amount)}</span>
+              <div key={r.id} className={`row flex-wrap items-start md:items-center ${r.status === "ok" ? "" : "text-muted"}`}>
+                {r.supplierId ? <Pic name="truck" /> : <Avatar name={r.name} />}
+                <Words name={<Link className="hover:underline" href={r.customerId ? `/customers/${r.customerId}` : r.supplierId ? `/suppliers/${r.supplierId}` : "/payments"}>{r.name}</Link>}
+                  sub={[r.number, METHOD_NAME[r.method], r.day !== day && `paid on ${showDay(r.day, today)}`, r.billNumber && `for bill ${r.billNumber}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")}
+                  tags={r.status !== "ok" && <span className="tag whitespace-normal">Cancelled. {r.cancelReason}</span>} />
+                <span className={`num amount ${r.status === "ok" ? "" : "line-through"}`}>{inr(r.amount)}</span>
                 {r.status === "ok" && r.number && (
-                  <span className="flex gap-4"><a className="link" href={`/api/files/receipt/${r.id}`} target="_blank">Receipt</a>
+                  <span className="flex gap-4 max-md:-my-2.5 max-md:basis-full max-md:pl-[55px]"><a className="link text-[15px]" href={`/api/files/receipt/${r.id}`} target="_blank">Receipt</a>
                     {(owner || (!out && r.createdBy === data.me && r.day === today)) && <CancelPayment id={r.id} title={`Cancel ${inr(r.amount)} ${out ? "to" : "from"} ${r.name}?`} />}</span>
                 )}
               </div>
             ))}
           </div>
-        ) : <Empty>{out ? "Nothing paid out" : "No payments"} on this day.{!out && " Money taken with a bill is on the bill."}</Empty>}
+        ) : <Empty icon="payments">{out ? "Nothing paid out" : "No payments"} on this day.{!out && " Money taken with a bill is on the bill."}</Empty>}
       </section>
     </>
   );

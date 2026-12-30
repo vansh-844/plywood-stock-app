@@ -10,11 +10,12 @@ import { count, METHOD_NAME, METHODS, rateUnit, type Method } from "@/lib/labels
 import { inr, rupees } from "@/lib/money";
 import type { SavedBill } from "@/server/actions/bills";
 import type { Buyer, Held, Item, Shop, Size } from "@/server/queries";
-import { Field, Head, Problem } from "@/ui/bits";
+import { Field, Finish, H2, Head, More, Note, Problem, Words } from "@/ui/bits";
 import { call, newId, useCall, wide } from "@/ui/call";
-import { Dialog } from "@/ui/dialog";
-import { Discount, methodKey, Num, Rupees } from "@/ui/fields";
+import { Confirm, Dialog } from "@/ui/dialog";
+import { Discount, methodKey, Methods, Num, Rupees } from "@/ui/fields";
 import { Print, Send } from "@/ui/files";
+import { Avatar, goodsIcon, Icon, Pic } from "@/ui/icons";
 import { ItemPicker } from "@/ui/items";
 import { CustomerForm, owesText, PersonPicker, PinBox, type Person } from "@/ui/people";
 import { useStored } from "@/ui/stored";
@@ -38,6 +39,7 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
   const [ask, setAsk] = useState<string[] | null>(null), [pin, setPin] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const [tried, setTried] = useState(false), [say, setSay] = useState("");
+  const [sure, setSure] = useState<"clear" | Held | null>(null);
   const { busy, error, setError, run } = useCall();
   const searchBox = useRef<HTMLInputElement>(null), whoBox = useRef<HTMLInputElement>(null);
 
@@ -150,80 +152,81 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
 
   const lineError = (i: number) => error?.lines?.[i] ?? (tried ? w.lines[i].problem : "");
   const payNow = (pay: DraftPay[], onCredit = false) => set({ pay, onCredit });
-  const n = d.lines.length;
+  const n = d.lines.length, others = held.filter((h) => h.id !== d.heldId);
+  const payBy = (method: Method) => (flushSync(() => payNow([{ method, amount: d.pay[0]?.amount ?? "", note: d.pay[0]?.method === method ? d.pay[0].note : "" }])), wide() && document.getElementById("pay-0")?.focus());
   return (
-    <div className="flex flex-1 flex-col gap-5 md:grid md:grid-cols-[minmax(0,1fr)_370px] md:items-start"
+    <div className="split flex flex-1 flex-col md:min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_360px]"
       onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), save())}>
-      <section className={`flex flex-1 flex-col gap-4 ${step === "pay" ? "max-md:hidden" : ""}`} aria-label="Items">
-        <Head title={d.heldId ? "Held bill" : "New bill"}><Link className="link" href="/bills">All bills</Link></Head>
-        {say && <p role="status" className="good">{say}</p>}
+      <section className={`@container flex min-w-0 flex-1 flex-col gap-4 md:gap-[18px] md:px-7 md:pt-[26px] md:pb-10 ${step === "pay" ? "max-md:hidden" : ""}`} aria-label="Items">
+        <Head title={d.heldId ? "Held bill" : "New bill"}><Link className="link max-md:hidden" href="/bills">All bills</Link></Head>
+        {say && <Note kind="good" role="status">{say}</Note>}
         {step === "items" && error && <div className="md:hidden"><Problem error={error} /></div>}
         <ItemPicker items={items} text={search} onText={setSearch} onPick={pickItem} inputRef={searchBox} autoFocus={wide()} />
 
         {n === 0 ? (
-          <p className="hint">{items.length ? "Type part of a name, a size or a brand. Shop words like sunmica work too." : <>There are no items yet. {owner ? <Link className="link" href="/stock/new">Add the first item</Link> : "Ask the owner to add them."}</>}</p>
+          <p className="hint text-[15px]">{items.length ? "Type part of a name, a size or a brand. Shop words like sunmica work too." : <>There are no items yet. {owner ? <Link className="link" href="/stock/new">Add the first item</Link> : "Ask the owner to add them."}</>}</p>
         ) : (
-          <div className="list max-md:-mx-1">
-            <div className="hidden grid-cols-[minmax(0,1fr)_84px_116px_136px_110px_44px] gap-2 bg-page px-4 py-2 text-[15px] font-semibold text-muted md:grid">
+          <div className="list">
+            <div className={`hidden border-b border-line pb-2.5 text-[14px] font-semibold text-muted @[600px]:grid ${COLS}`}>
               <span>Item</span><span>Count</span><span>Price</span><span>Discount</span><span className="text-right">Amount</span><span />
             </div>
             {w.lines.map((l, i) => {
               const item = l.item, bad = lineError(i), key = l.line.key;
               const open = () => item && setEdit({ item: item as Item, line: l.line, isNew: false });
-              const note = <>
-                {bad && <span className="block text-[15px] font-medium text-orange">{bad}</span>}
-                {l.short && <span className="block text-[15px] font-medium text-orange">{l.short}</span>}
-              </>;
+              const note = <>{bad && <span className="bad">{bad}</span>}{l.short && <span className="bad">{l.short}</span>}</>;
               const facts = [l.sizeText, l.detail].filter(Boolean).join(", ");
               const cutNote = l.line.cut && !l.problem ? (l.size ? `Cut from ${count(l.stockQty, item!.word)}` : "Made to order") : "";
               return (
-                <div key={key} className={bad ? "bg-warn" : ""}>
+                <div key={key}>
                   <button type="button" onClick={open} className="row md:hidden" aria-label={`Change ${item?.name ?? "item"}`}>
+                    <Pic name={goodsIcon(item?.word)} />
                     <span className="min-w-0 flex-1">
-                      <span className="block font-medium">{item?.name ?? "Item"}</span>
+                      <span className="name">{item?.name ?? "Item"}</span>
                       <span className="hint block">{item ? count(l.qty, item.word) : ""}{facts && `, ${facts}`}</span>
                       {(cutNote || l.discount > 0) && <span className="hint block">{[cutNote, l.discount > 0 && `${inr(l.discount)} off`].filter(Boolean).join(", ")}</span>}
                       {note}
                     </span>
-                    <span className="num font-semibold">{inr(l.net)}</span>
+                    <span className="num amount">{inr(l.net)}</span>
                   </button>
-                  <div className="hidden grid-cols-[minmax(0,1fr)_84px_116px_136px_110px_44px] items-center gap-2 px-4 py-2 md:grid">
-                    <span className="min-w-0">
-                      <span className="block font-medium">{item?.name ?? "Item"}</span>
-                      {item?.unit === "sqft" ? <button type="button" onClick={open} className="block text-left text-[15px] text-blue underline underline-offset-2">{facts || "Choose the size"}{cutNote && `. ${cutNote}`}</button>
-                        : <span className="hint block">{item && `per ${rateUnit(item.unit, item.word)}`}</span>}
-                      {note}
+                  <div className={`hidden items-center border-b border-line py-3 md:grid ${COLS}`}>
+                    <span className="flex min-w-0 items-center gap-3 @max-[600px]:col-span-full">
+                      <Pic name={goodsIcon(item?.word)} />
+                      <span className="min-w-0">
+                        <span className="block leading-snug font-semibold">{item?.name ?? "Item"}</span>
+                        {item?.unit === "sqft" ? <button type="button" onClick={open} className="block py-0.5 text-left text-[14.5px] leading-snug text-muted underline underline-offset-[3px]">{facts || "Choose the size"}{cutNote && `. ${cutNote}`}</button>
+                          : <span className="hint block">{item && `per ${rateUnit(item.unit, item.word)}`}</span>}
+                        {note}
+                      </span>
                     </span>
-                    <Num id={`qty-${key}`} aria-label={`Count of ${item?.name}`} bad={!!bad && !l.qty} value={l.line.qty} onChange={(e) => setLine(key, { qty: e.target.value })}
+                    <Num id={`qty-${key}`} aria-label={`Count of ${item?.name}`} bad={!!bad && !l.qty} value={l.line.qty} onChange={(e) => setLine(key, { qty: e.target.value })} className="field-small text-center"
                       onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && (e.preventDefault(), searchBox.current?.focus())} />
-                    <Rupees aria-label={`Price of ${item?.name}`} value={l.line.rate} onChange={(e) => setLine(key, { rate: e.target.value })} />
-                    <Discount label={`Discount on ${item?.name}`} value={l.line.discount} pct={l.line.pct} onChange={(v) => setLine(key, v)} />
-                    <span className="num font-semibold">{rupees(l.net)}</span>
-                    <button type="button" onClick={() => removeLine(key)} aria-label={`Remove ${item?.name}`} className="grid size-11 place-items-center rounded-lg text-xl text-muted hover:bg-page">×</button>
+                    <Rupees small aria-label={`Price of ${item?.name}`} value={l.line.rate} onChange={(e) => setLine(key, { rate: e.target.value })} />
+                    <Discount small label={`Discount on ${item?.name}`} value={l.line.discount} pct={l.line.pct} onChange={(v) => setLine(key, v)} />
+                    <span className="num font-bold">{rupees(l.net)}</span>
+                    <button type="button" onClick={() => removeLine(key)} aria-label={`Remove ${item?.name}`} className="icon-btn -mr-2 bg-transparent text-muted"><Icon name="x" size={19} /></button>
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-        {n > 0 && <div className="flex gap-3"><button type="button" className="btn btn-small" onClick={hold} disabled={busy}>Hold this bill</button><button type="button" className="btn btn-small" onClick={() => window.confirm("Clear everything on this bill?") && reset()}>Clear</button></div>}
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {n > 0 && <><button type="button" className="btn" onClick={hold} disabled={busy}><Icon name="pause" size={19} />Hold this bill</button><button type="button" className="btn btn-ghost" onClick={() => setSure("clear")}>Clear</button></>}
+          <Link className="link md:hidden" href="/bills">All bills</Link>
+        </div>
 
-        {held.filter((h) => h.id !== d.heldId).length > 0 && (
+        {others.length > 0 && (
           <section aria-label="Held bills">
-            <h2 className="mb-2">Held bills</h2>
+            <H2>Held bills</H2>
             <div className="list">
-              {held.filter((h) => h.id !== d.heldId).map((h) => (
+              {others.map((h) => (
                 <div key={h.id} className="row flex-wrap">
-                  <span className="min-w-40 flex-1">
-                    <span className="block font-medium">{h.label}, {inr(h.total)}</span>
-                    <span className="hint block">By {h.by}</span>
-                  </span>
-                  {h.approval === "waiting" && <span className="tag">Waiting for the owner</span>}
-                  {h.approval === "allowed" && <span className="tag tag-good">Owner said yes</span>}
-                  {h.approval === "refused" && <span className="tag tag-warn">Owner said no</span>}
-                  <span className="flex gap-2">
-                    <button type="button" className="btn btn-small" onClick={() => openHeld(h)} disabled={busy}>Open</button>
-                    <button type="button" className="btn btn-small" onClick={() => window.confirm(`Remove the held bill for ${h.label}?`) && dropHeld(h)} disabled={busy}>Remove</button>
+                  <Avatar name={h.label} />
+                  <Words className="min-w-[200px]" name={`${h.label}, ${inr(h.total)}`} sub={`By ${h.by}`} tags={
+                    h.approval === "waiting" ? <span className="tag">Waiting for the owner</span> : h.approval === "allowed" ? <span className="tag tag-good">Owner said yes</span> : h.approval === "refused" ? <span className="tag tag-warn">Owner said no</span> : undefined} />
+                  <span className="flex gap-2 max-md:pl-[55px]">
+                    <button type="button" className="btn" onClick={() => openHeld(h)} disabled={busy}>Open</button>
+                    <button type="button" className="btn btn-ghost" onClick={() => setSure(h)} disabled={busy}>Remove</button>
                   </span>
                 </div>
               ))}
@@ -233,115 +236,120 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
         {n > 0 && (
           <div className="bar md:hidden">
             <button type="button" className="btn btn-main justify-between" onClick={() => (setTried(true), w.ready && (setTried(false), setStep("pay"), window.scrollTo(0, 0)))}>
-              <span>{count(n, "item")}, {inr(total)}</span><span>Payment →</span>
+              <span>{count(n, "item")}, {inr(total)}</span>{" "}<span className="flex items-center gap-1.5">Payment<Icon name="next" size={18} weight={2.2} /></span>
             </button>
           </div>
         )}
       </section>
 
-      <aside className={`flex flex-1 flex-col gap-4 side ${step === "items" ? "max-md:hidden" : ""}`} aria-label="Customer and payment">
-        <div className="md:hidden"><Head title="Payment" sub={`${count(n, "item")} on this bill`}><button type="button" className="link" onClick={() => setStep("items")}>← Items</button></Head></div>
+      <aside className={`aside flex flex-1 flex-col ${step === "items" ? "max-md:hidden" : ""}`} aria-label="Customer and payment">
+        <div className="flex flex-1 flex-col gap-4 md:p-6 lg:sticky lg:top-0 lg:min-h-dvh lg:flex-none lg:px-[22px]">
+          {step === "pay" && <div className="md:hidden"><Head title="Payment" sub={`${count(n, "item")} on this bill`} onBack={() => setStep("items")} /></div>}
 
-        {customer ? (
-          <div className="flex items-start justify-between gap-2 rounded-xl border border-line bg-white p-3">
-            <div className="min-w-0">
-              <p className="font-semibold">{customer.name}</p>
-              <p className="hint">{owesText(customer.balance)}. Limit {inr(customer.creditLimit)}</p>
-            </div>
-            <button type="button" className="btn btn-small" onClick={() => (set({ customerId: null, atShop: false }), requestAnimationFrame(() => whoBox.current?.focus()))}>Change</button>
-          </div>
-        ) : (
-          <div>
-            <PersonPicker label="Customer" showLabel inputRef={whoBox} people={people.map((c) => ({ ...c, kind: "customer" as const }))} text={who} onText={setWho} placeholder="Name or phone. Empty for a walk-in"
-              onPick={pickCustomer} onNew={setNewCustomer} invalid={error?.code === "customer"} />
-            {!showBuyer && <button type="button" className="link" onClick={() => setShowBuyer(true)}>Write a name on the bill</button>}
-          </div>
-        )}
-        {customer && blocked.length > 0 && (
-          <div role="alert" className="warn space-y-2">
-            <p className="font-semibold">No new bill for {customer.name}</p>
-            {blocked.map((t) => <p key={t}>{t}</p>)}
-            <div className="flex flex-wrap gap-3">
-              <Link className="btn btn-small" href={`/payments?customer=${customer.id}`}>Take payment</Link>
-              <button type="button" className="btn btn-small" onClick={() => router.refresh()}>Check again</button>
-            </div>
-          </div>
-        )}
-        {(showBuyer || (customer && !customer.address && error?.code === "address")) && (
-          <div className="space-y-3 rounded-xl border border-line bg-white p-3">
-            {!customer && <>
-              <Field label="Name on the bill"><input className="field" value={d.buyer.name} maxLength={120} onChange={(e) => set({ buyer: { ...d.buyer, name: e.target.value } })} /></Field>
-              <Field label="Phone number"><input className="field" type="tel" value={d.buyer.phone} maxLength={16} onChange={(e) => set({ buyer: { ...d.buyer, phone: e.target.value } })} /></Field>
-            </>}
-            {!customer?.address && <Field label="Address"><input className="field" value={d.buyer.address} maxLength={300} onChange={(e) => set({ buyer: { ...d.buyer, address: e.target.value } })} /></Field>}
-          </div>
-        )}
-        {home !== shop.stateCode && (
-          <Field label="Where do the goods go?" hint={place === shop.stateCode ? "CGST and SGST" : "IGST, as it is another state"}>
-            <select className="field" value={d.atShop ? "shop" : "home"} onChange={(e) => set({ atShop: e.target.value === "shop" })}>
-              <option value="home">To {STATES[home]}</option><option value="shop">They take them here, in {STATES[shop.stateCode]}</option>
-            </select>
-          </Field>
-        )}
-
-        <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 rounded-xl border border-line bg-white p-3 tabular-nums md:border-0 md:p-0">
-          <dt>Items</dt><dd className="text-right">{rupees(w.lines.reduce((a, l) => a + l.net, 0), true)}</dd>
-          <dt><span id="off">Discount on the bill</span></dt><dd className="w-36"><Discount label="Discount on the bill" bad={!!w.discountProblem} value={d.discount} pct={d.pct} onChange={set} /></dd>
-          {w.bill && <>
-            {w.bill.billDiscount > 0 && d.pct && <><dt className="text-muted">Less</dt><dd className="text-right">{rupees(w.bill.billDiscount, true)}</dd></>}
-            {w.bill.igst > 0 ? <><dt>IGST</dt><dd className="text-right">{rupees(w.bill.igst, true)}</dd></> : <><dt>CGST + SGST</dt><dd className="text-right">{rupees(w.bill.cgst + w.bill.sgst, true)}</dd></>}
-            {w.bill.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-right text-muted">{rupees(w.bill.roundOff, true)}</dd></>}
-          </>}
-          <dt className="text-xl font-semibold">Total</dt><dd className="text-right text-2xl font-semibold" data-testid="total">{inr(total)}</dd>
-        </dl>
-        {w.discountProblem && <Problem>{w.discountProblem}</Problem>}
-
-        <fieldset className="space-y-3">
-          <legend className="label">How do they pay?</legend>
-          {d.pay.length === 0 ? null : d.pay.map((p, i) => {
-            const change = (more: Partial<DraftPay>) => payNow(d.pay.map((x, j) => (j === i ? { ...x, ...more } : x)));
-            const rest = i === d.pay.findIndex((x) => !x.amount.trim());
-            return (
-              <div key={i} className="space-y-2 rounded-xl border border-line bg-white p-3">
-                {i > 0 && <PayChips value={p.method} onPick={(method) => change({ method })} />}
-                <div className="flex items-end gap-2">
-                  <Field className="flex-1" label={`${METHOD_NAME[p.method]} received`}>
-                    <Rupees id={`pay-${i}`} bad={!!w.payProblem} value={p.amount} placeholder={rest ? rupees(w.pays.find((x) => x.method === p.method)?.amount ?? 0) : "0"} onChange={(e) => change({ amount: e.target.value })}
-                      onKeyDown={(e) => { const m = methodKey(e); if (m) (e.preventDefault(), change({ method: m })); else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) (e.preventDefault(), save()); }} />
-                  </Field>
-                  {i > 0 && <button type="button" className="btn" onClick={() => payNow(d.pay.filter((_, j) => j !== i))}>Remove</button>}
-                </div>
-                {(p.method === "cheque" || p.method === "bank") && <Field label={p.method === "cheque" ? "Cheque number" : "Bank note"}><input className="field" value={p.note} maxLength={200} onChange={(e) => change({ note: e.target.value })} /></Field>}
+          {customer ? (
+            <div className="flex items-center gap-3 rounded-2xl bg-[var(--fill)] p-3">
+              <Avatar name={customer.name} size={46} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[17px] leading-tight font-bold break-words">{customer.name}</p>
+                <p className="hint mt-0.5">{owesText(customer.balance)}. Limit {inr(customer.creditLimit)}</p>
               </div>
-            );
-          })}
-          <div className={d.pay.length ? "hidden" : ""}><PayChips value={null} onCredit={d.onCredit} onPick={(method) => (flushSync(() => payNow([{ method, amount: "", note: "" }])), wide() && document.getElementById("pay-0")?.focus())} credit={() => payNow([], !d.onCredit)} /></div>
-          {d.pay.length > 0 && <div className="flex flex-wrap gap-x-5">
-            <button type="button" className="link" onClick={() => payNow([])}>Change how they pay</button>
-            {d.pay.length < 4 && w.credit > 0 && <button type="button" className="link" onClick={() => payNow([...d.pay, { method: METHODS.find((m) => !d.pay.some((p) => p.method === m)) ?? "cash", amount: "", note: "" }])}>Add another way</button>}
-          </div>}
-          {w.payProblem && <Problem>{w.payProblem}</Problem>}
-          {tried && w.ready && !w.chosen && <Problem>Choose how they pay</Problem>}
-          {w.chosen && w.credit > 0 && <p className="warn">{inr(w.credit)} goes on credit{overLimit.length ? "" : customer ? `. ${customer.name} will owe ${inr(customer.balance + w.credit)}` : ". Choose a customer"}</p>}
-          {w.change > 0 && <p className="good text-lg">Give back {inr(w.change)}</p>}
-        </fieldset>
+              <button type="button" className="btn" onClick={() => (set({ customerId: null, atShop: false }), requestAnimationFrame(() => whoBox.current?.focus()))}>Change</button>
+            </div>
+          ) : (
+            <div>
+              <PersonPicker label="Customer" showLabel inputRef={whoBox} people={people.map((c) => ({ ...c, kind: "customer" as const }))} text={who} onText={setWho} placeholder="Name or phone number"
+                onPick={pickCustomer} onNew={setNewCustomer} invalid={error?.code === "customer"} />
+              <p className="hint mt-1.5">Empty for a walk-in</p>
+              {!showBuyer && <button type="button" className="link" onClick={() => setShowBuyer(true)}>Write a name on the bill</button>}
+            </div>
+          )}
+          {customer && blocked.length > 0 && (
+            <Note role="alert">
+              <p className="text-[17px] font-bold">No new bill for {customer.name}</p>
+              {blocked.map((t) => <p key={t} className="mt-1.5">{t}</p>)}
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Link className="btn btn-white" href={`/payments?customer=${customer.id}`}>Take payment</Link>
+                <button type="button" className="btn btn-white" onClick={() => router.refresh()}>Check again</button>
+              </div>
+            </Note>
+          )}
+          {(showBuyer || (customer && !customer.address && error?.code === "address")) && (
+            <div className="tray space-y-3.5">
+              {!customer && <>
+                <Field label="Name on the bill"><input className="field" value={d.buyer.name} maxLength={120} onChange={(e) => set({ buyer: { ...d.buyer, name: e.target.value } })} /></Field>
+                <Field label="Phone number"><input className="field" type="tel" value={d.buyer.phone} maxLength={16} onChange={(e) => set({ buyer: { ...d.buyer, phone: e.target.value } })} /></Field>
+              </>}
+              {!customer?.address && <Field label="Address"><input className="field" value={d.buyer.address} maxLength={300} onChange={(e) => set({ buyer: { ...d.buyer, address: e.target.value } })} /></Field>}
+            </div>
+          )}
+          {home !== shop.stateCode && (
+            <Field label="Where do the goods go?" hint={place === shop.stateCode ? "CGST and SGST" : "IGST, as it is another state"}>
+              <select className="field" value={d.atShop ? "shop" : "home"} onChange={(e) => set({ atShop: e.target.value === "shop" })}>
+                <option value="home">To {STATES[home]}</option><option value="shop">They take them here, in {STATES[shop.stateCode]}</option>
+              </select>
+            </Field>
+          )}
 
-        <details className="group" open={!!d.note || undefined}>
-          <summary className="link">Add a note</summary>
-          <Field label="Note printed on the bill"><input className="field" value={d.note} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></Field>
-        </details>
-        {!ask && <Problem error={error} />}
-        {tried && !w.ready && <Problem>{n ? "Fix the lines marked in orange" : "Add an item first"}</Problem>}
-        <div className={`bar ${overLimit.length ? "flex-col" : ""}`}>
-          {overLimit.length > 0 && <Problem>{overLimit.join(" ")}</Problem>}
-          <button type="button" className="btn btn-main" onClick={() => save()} disabled={busy || stop}>{busy ? "Saving" : stop ? "Bill blocked" : `Save bill, ${inr(total)}`}</button>
+          <dl className="tray totals">
+            <dt>Items</dt><dd>{rupees(w.lines.reduce((a, l) => a + l.net, 0), true)}</dd>
+            <dt>Discount on the bill</dt><dd className="w-32"><Discount small label="Discount on the bill" bad={!!w.discountProblem} value={d.discount} pct={d.pct} onChange={set} /></dd>
+            {w.bill && <>
+              {w.bill.billDiscount > 0 && d.pct && <><dt className="text-muted">Less</dt><dd>{rupees(w.bill.billDiscount, true)}</dd></>}
+              {w.bill.igst > 0 ? <><dt>IGST</dt><dd>{rupees(w.bill.igst, true)}</dd></> : <><dt>CGST + SGST</dt><dd>{rupees(w.bill.cgst + w.bill.sgst, true)}</dd></>}
+              {w.bill.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-muted">{rupees(w.bill.roundOff, true)}</dd></>}
+            </>}
+            <dt className="sum">Total</dt><dd className="sum" data-testid="total">{inr(total)}</dd>
+          </dl>
+          {w.discountProblem && <Problem>{w.discountProblem}</Problem>}
+
+          <fieldset className="min-w-0 space-y-3">
+            <legend className="label">How do they pay?</legend>
+            {d.pay.length < 2 && <PayTiles value={d.pay[0]?.method ?? null} onPick={payBy} onCredit={d.onCredit} credit={() => payNow([], !d.onCredit)} />}
+            {d.pay.map((p, i) => {
+              const change = (more: Partial<DraftPay>) => payNow(d.pay.map((x, j) => (j === i ? { ...x, ...more } : x)));
+              const rest = i === d.pay.findIndex((x) => !x.amount.trim());
+              return (
+                <div key={i} className={d.pay.length > 1 ? "tray space-y-3" : "space-y-3"}>
+                  {i > 0 && <Methods label="Another way to pay" value={p.method} onPick={(method) => change({ method })} />}
+                  <div className="flex items-end gap-2">
+                    <Field className="flex-1" label={`${METHOD_NAME[p.method]} received`}>
+                      <Rupees id={`pay-${i}`} bad={!!w.payProblem} value={p.amount} placeholder={rest ? rupees(w.pays.find((x) => x.method === p.method)?.amount ?? 0) : "0"} onChange={(e) => change({ amount: e.target.value })}
+                        onKeyDown={(e) => { const m = methodKey(e); if (m) (e.preventDefault(), change({ method: m })); else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) (e.preventDefault(), save()); }} />
+                    </Field>
+                    {i > 0 && <button type="button" className="btn min-h-[52px]" onClick={() => payNow(d.pay.filter((_, j) => j !== i))}>Remove</button>}
+                  </div>
+                  {(p.method === "cheque" || p.method === "bank") && <Field label={p.method === "cheque" ? "Cheque number" : "Bank note"}><input className="field" value={p.note} maxLength={200} onChange={(e) => change({ note: e.target.value })} /></Field>}
+                </div>
+              );
+            })}
+            {d.pay.length > 0 && <div className="flex flex-wrap gap-x-5 empty:hidden">
+              {d.pay.length > 1 && <button type="button" className="link" onClick={() => payNow([])}>Change how they pay</button>}
+              {d.pay.length < 4 && w.credit > 0 && <button type="button" className="link" onClick={() => payNow([...d.pay, { method: METHODS.find((m) => !d.pay.some((p) => p.method === m)) ?? "cash", amount: "", note: "" }])}>Add another way</button>}
+            </div>}
+            {w.payProblem && <Problem>{w.payProblem}</Problem>}
+            {tried && w.ready && !w.chosen && <Problem>Choose how they pay</Problem>}
+            {w.chosen && w.credit > 0 && <p className="note note-warn">{inr(w.credit)} goes on credit{overLimit.length ? "" : customer ? `. ${customer.name} will owe ${inr(customer.balance + w.credit)}` : ". Choose a customer"}</p>}
+            {w.change > 0 && <GiveBack amount={w.change} />}
+          </fieldset>
+
+          <More title="Add a note" open={!!d.note}>
+            <Field label="Note printed on the bill"><input className="field" value={d.note} maxLength={300} onChange={(e) => set({ note: e.target.value })} /></Field>
+          </More>
+          {!ask && <Problem error={error} />}
+          {tried && !w.ready && <Problem>{n ? "Fix the lines marked in orange" : "Add an item first"}</Problem>}
+          <div className="bar flex-col lg:mt-auto">
+            {overLimit.length > 0 && <Problem>{overLimit.join(" ")}</Problem>}
+            <button type="button" className="btn btn-main min-h-[60px] flex-none" onClick={() => save()} disabled={busy || stop}>{stop && !busy && <Icon name="lock" size={19} />}{busy ? "Saving" : stop ? "Bill blocked" : `Save bill, ${inr(total)}`}</button>
+            <p className="hint text-center max-md:hidden">Ctrl + Enter saves too</p>
+          </div>
         </div>
-        <p className="hint max-md:hidden">Ctrl + Enter saves too</p>
       </aside>
 
       {edit && <LineEditor key={edit.line.key} item={edit.item} start={edit.line} isNew={edit.isNew} onClose={() => setEdit(null)}
         onRemove={() => (removeLine(edit.line.key), setEdit(null))}
         onSave={(l) => (set({ lines: edit.isNew ? [...d.lines, l] : d.lines.map((x) => (x.key === l.key ? l : x)) }), setEdit(null))} />}
+      {sure === "clear" && <Confirm title="Clear everything on this bill?" button="Clear the bill" onYes={reset} onClose={() => setSure(null)} />}
+      {sure && sure !== "clear" && <Confirm title={`Remove the held bill for ${sure.label}?`} button="Remove" onYes={() => dropHeld(sure)} onClose={() => setSure(null)} />}
       {newCustomer !== null && (
         <Dialog title="New customer" onClose={() => setNewCustomer(null)}>
           <CustomerForm start={{ typed: newCustomer }} owner={owner} shopState={shop.stateCode} defaultLimit={shop.defaultCreditLimit} onCancel={() => setNewCustomer(null)}
@@ -356,15 +364,15 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
       )}
       {ask && (
         <Dialog title={owner ? "Save this bill?" : "This needs the owner's OK"} onClose={() => (setAsk(null), setPin(""), setError(null))}>
-          <ul className="warn mb-4 space-y-2">{ask.map((t) => <li key={t}>{t}</li>)}</ul>
+          <Note className="mb-4"><ul className="space-y-1.5">{ask.map((t) => <li key={t}>{t}</li>)}</ul></Note>
           {owner ? (
-            <div className="flex gap-3"><button type="button" className="btn btn-main" autoFocus disabled={busy} onClick={() => save({ ownerOk: true })}>Save anyway</button><button type="button" className="btn" onClick={() => setAsk(null)}>Go back</button></div>
+            <div className="flex gap-2.5"><button type="button" className="btn btn-main flex-1" autoFocus disabled={busy} onClick={() => save({ ownerOk: true })}>Save anyway</button><button type="button" className="btn btn-big" onClick={() => setAsk(null)}>Go back</button></div>
           ) : (
             <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save({ ownerPin: pin }))}>
               <PinBox value={pin} onChange={setPin} autoFocus />
               <button className="btn btn-main w-full" disabled={busy || pin.length < 4}>Save with the owner&apos;s PIN</button>
               <p className="text-center text-muted">Owner not here?</p>
-              <button type="button" className="btn w-full" disabled={busy} onClick={askOwner}>Hold the bill and ask the owner</button>
+              <button type="button" className="btn btn-big w-full" disabled={busy} onClick={askOwner}>Hold the bill and ask the owner</button>
             </form>
           )}
           <div className="mt-3"><Problem error={error} /></div>
@@ -374,40 +382,42 @@ export function NewBill({ items, customers, shop, held, owner, user, businessId,
   );
 }
 
-function PayChips({ value, onPick, onCredit, credit }: { value: Method | null; onPick: (m: Method) => void; onCredit?: boolean; credit?: () => void }) {
+/** One line per item when there is room. With less, the name goes above the boxes. */
+const COLS = "gap-x-2.5 gap-y-2 grid-cols-[minmax(52px,64px)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(64px,auto)_36px] @[600px]:grid-cols-[minmax(0,1fr)_60px_92px_112px_76px_36px]";
+
+/** The ways to pay stay on the screen after one is picked, so another tap changes it. */
+function PayTiles({ value, onPick, onCredit, credit }: { value: Method | null; onPick: (m: Method) => void; onCredit: boolean; credit: () => void }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
-      {METHODS.map((m) => <button key={m} type="button" className="chip rounded-xl" aria-pressed={value === m} onClick={() => onPick(m)}>{METHOD_NAME[m]}</button>)}
-      {credit && <button type="button" className="chip col-span-2 rounded-xl" aria-pressed={!!onCredit} onClick={credit}>Nothing now, all on credit</button>}
+    <div className="grid grid-cols-4 gap-2">
+      {METHODS.map((m) => <button key={m} type="button" className="opt min-h-[52px] items-center px-1" aria-pressed={value === m} onClick={() => onPick(m)}>{METHOD_NAME[m]}</button>)}
+      <button type="button" className="opt col-span-4 min-h-12 items-center" aria-pressed={onCredit} onClick={credit}>Nothing now, all on credit</button>
     </div>
   );
 }
 
+const GiveBack = ({ amount }: { amount: number }) => (
+  <p className="flex items-center justify-between rounded-2xl bg-good px-4 py-3.5 font-bold text-good-ink"><span className="text-lg">Give back</span>{" "}<span className="text-[28px] leading-none tracking-tight tabular-nums">{inr(amount)}</span></p>
+);
+
 function DoneView({ done, shop, onNew }: { done: Done; shop: string; onNew: () => void }) {
   if (done.kind === "asked")
     return (
-      <div className="mx-auto w-full max-w-md space-y-4 pt-6">
-        <h1>Sent to the owner</h1>
-        <p>The bill is held. When the owner answers, a number shows on the Bill button. Open the bill under Held bills to save it.</p>
-        <button type="button" className="btn btn-main w-full" onClick={onNew} autoFocus>Next bill</button>
-      </div>
+      <Finish icon="clock" title="Sent to the owner">
+        <p className="text-[17px]">The bill is held. When the owner answers, a number shows on the Bill button. Open the bill under Held bills to save it.</p>
+        <button type="button" className="btn btn-main min-h-[60px] w-full" onClick={onNew} autoFocus>Next bill</button>
+      </Finish>
     );
   const { bill } = done, url = `/api/files/bill/${bill.id}`;
   return (
-    <div className="mx-auto w-full max-w-md space-y-4 pt-6" role="status">
-      <h1>Bill {bill.number} is saved</h1>
-      <div className="card space-y-1">
-        <p className="text-3xl font-semibold tabular-nums">{inr(bill.total)}</p>
-        <p className="text-muted">{bill.credit ? `${inr(bill.paid)} paid, ${inr(bill.credit)} on credit` : "Fully paid"}</p>
-        {bill.change > 0 && <p className="good mt-3 text-xl">Give back {inr(bill.change)}</p>}
-      </div>
+    <Finish title={`Bill ${bill.number} is saved`} amount={inr(bill.total)} sub={bill.credit ? `${inr(bill.paid)} paid, ${inr(bill.credit)} on credit` : "Fully paid"}>
+      {bill.change > 0 && <GiveBack amount={bill.change} />}
       {bill.total !== done.expected && <Problem>This bill had already been saved for {inr(bill.total)} before your last change. Open it to check. You can cancel it and make a new one.</Problem>}
-      <div className="flex flex-wrap gap-3 *:flex-1">
-        <Print url={url} />
-        <Send url={url} name={`Bill ${bill.number}`} phone={done.phone} text={`${shop}: bill ${bill.number}, ${inr(bill.total)}${bill.credit ? `. To pay: ${inr(bill.credit)}` : ""}`} />
+      <div className="flex flex-wrap gap-2.5 [&>button]:flex-1">
+        <Print url={url} className="btn btn-big" />
+        <Send url={url} className="btn btn-big" name={`Bill ${bill.number}`} phone={done.phone} text={`${shop}: bill ${bill.number}, ${inr(bill.total)}${bill.credit ? `. To pay: ${inr(bill.credit)}` : ""}`} />
       </div>
-      <button type="button" className="btn btn-main w-full" onClick={onNew} autoFocus>Next bill</button>
-      <Link className="link w-full justify-center" href={`/bills/${bill.id}`}>Open this bill</Link>
-    </div>
+      <button type="button" className="btn btn-main min-h-[60px] w-full" onClick={onNew} autoFocus>Next bill</button>
+      <Link className="link self-center" href={`/bills/${bill.id}`}>Open this bill</Link>
+    </Finish>
   );
 }

@@ -264,8 +264,8 @@ test("a lost phone: added with a code, then removed", async ({ page, browser }) 
   await other.getByRole("button", { name: "Open" }).click();
   await expect(other.getByRole("heading", { name: "New bill" })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
-  page.on("dialog", (d) => d.accept());
   await page.locator(".row", { hasText: "Suresh's phone" }).getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("Suresh's phone")).toHaveCount(0);
   await other.goto("/customers");
   await expect(other.getByLabel("Code")).toBeVisible();
@@ -348,7 +348,6 @@ test("a customer over the days limit or the credit limit gets no bill", async ({
   await page.getByRole("button", { name: "Change", exact: true }).click();
   await pickCustomer(page, "ramesh kumar");
   await page.getByLabel("Count of Mortise lock set").fill("7");
-  await page.getByRole("button", { name: "Change how they pay" }).click();
   await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
   await expect(page.getByText("Ramesh Kumar would owe ₹11,977. The credit limit is ₹10,000. Take ₹1,977 more now.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Bill blocked" })).toBeDisabled();

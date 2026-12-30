@@ -5,7 +5,8 @@ import { count, sizeText } from "@/lib/labels";
 import { inr } from "@/lib/money";
 import { read } from "@/server/auth";
 import * as q from "@/server/queries";
-import { Empty, Head, Tile } from "@/ui/bits";
+import { Empty, H2, Head, Note, Tile, Words } from "@/ui/bits";
+import { Avatar, goodsIcon, Icon, Pic } from "@/ui/icons";
 import { CloseDay } from "./close-day";
 import { Approvals } from "./approvals";
 
@@ -21,12 +22,12 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
   return (
     <>
       <Head title={now ? "Today" : showDay(day, today)} sub={now ? showDay(day, "") : undefined}>
-        <Link className="btn btn-small" href={`/today?day=${addDays(day, -1)}`}>← Day before</Link>
-        {!now && <Link className="btn btn-small" href={`/today?day=${addDays(day, 1)}`}>Next day →</Link>}
+        <Link className="btn" href={`/today?day=${addDays(day, -1)}`}><Icon name="back" size={19} />Day before</Link>
+        {!now && <Link className="btn" href={`/today?day=${addDays(day, 1)}`}>Next day<Icon name="next" size={18} weight={2.2} /></Link>}
       </Head>
       <Approvals waiting={waiting} />
-      {backup?.late && <p className="warn">The last backup was on {showTime(backup.at)}. Tell the person who looks after the app.</p>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      {backup?.late && <Note>The last backup was on {showTime(backup.at)}. Tell the person who looks after the app.</Note>}
+      <div className="grid grid-cols-2 gap-2 md:gap-3 lg:grid-cols-3">
         <Tile label="Sold" value={inr(d.sold)} note={count(d.bills, "bill")} href={`/bills?day=${day}`} />
         <Tile label="New credit" value={inr(d.credit)} note={d.creditors ? count(d.creditors, "customer") : "None"} />
         <Tile label="Cash from sales" value={inr(d.saleCash)} />
@@ -36,15 +37,15 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
       </div>
       {d.returns.n > 0 && <p className="hint">{count(d.returns.n, "return")} worth {inr(d.returns.total)}</p>}
       <CloseDay key={day} day={day} dayName={now ? "today" : showDay(day, today)} start={d.start} startKnown={d.startKnown} moved={d.moved} closing={d.closing} />
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <section><div className="mb-1 flex items-center justify-between"><h2>Oldest dues</h2><Link className="link" href="/customers">All dues, {inr(dues.reduce((a, x) => a + x.balance, 0))}</Link></div>
-          {dues.length ? <div className="list">{dues.slice(0, 5).map((x) => <Link key={x.id} href={`/customers/${x.id}`} className="row"><span className="flex-1"><span className="block font-medium">{x.name}</span><span className="hint block">Oldest is {count(x.aged.oldestDays, "day")}</span></span><span className="num font-semibold">{inr(x.balance)}</span></Link>)}</div> : <Empty>Nobody owes anything</Empty>}
+      <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-2">
+        <section><H2 right={<Link className="link" href="/customers">All dues, {inr(dues.reduce((a, x) => a + x.balance, 0))}</Link>}>Oldest dues</H2>
+          {dues.length ? <div className="list">{dues.slice(0, 5).map((x) => <Link key={x.id} href={`/customers/${x.id}`} className="row"><Avatar name={x.name} /><Words name={x.name} sub={`Oldest is ${count(x.aged.oldestDays, "day")}`} /><span className="num amount">{inr(x.balance)}</span></Link>)}</div> : <Empty icon="check">Nobody owes anything</Empty>}
         </section>
-        <section><div className="mb-1 flex items-center justify-between"><h2>Running low</h2><Link className="link" href="/stock?low=1">See all {low.length || ""}</Link></div>
-          {low.length ? <div className="list">{low.slice(0, 5).map(({ item, size }) => <Link key={size.id} href={`/stock/${item.id}`} className="row"><span className="flex-1 font-medium">{[item.name, sizeText(size, item.dimUnit)].filter(Boolean).join(", ")}</span><span className="tag tag-warn">{size.qty > 0 ? `${count(size.qty, item.word)} left` : "None left"}</span></Link>)}</div> : <Empty>Nothing is running low</Empty>}
+        <section><H2 right={<Link className="link" href="/stock?low=1">See all {low.length || ""}</Link>}>Running low</H2>
+          {low.length ? <div className="list">{low.slice(0, 5).map(({ item, size }) => <Link key={size.id} href={`/stock/${item.id}`} className="row"><Pic name={goodsIcon(item.word)} /><Words name={[item.name, sizeText(size, item.dimUnit)].filter(Boolean).join(", ")} /><span className="tag tag-warn">{size.qty > 0 ? `${count(size.qty, item.word)} left` : "None left"}</span></Link>)}</div> : <Empty icon="check">Nothing is running low</Empty>}
         </section>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2"><Link className="btn" href="/gst">GST file for the accountant</Link><Link className="btn" href="/changes">Who changed what</Link></div>
+      <div className="grid gap-2.5 md:grid-cols-2 md:gap-3"><Link className="btn btn-big" href="/gst"><Icon name="file" />GST file for the accountant</Link><Link className="btn btn-big" href="/changes"><Icon name="clock" />Who changed what</Link></div>
     </>
   );
 }

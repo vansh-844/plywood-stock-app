@@ -28,7 +28,7 @@ export async function worker(page: Page, name = "Suresh", pin = "1234") {
   await page.getByRole("button", { name }).click();
   await page.getByLabel("PIN", { exact: true }).fill(pin);
   await page.getByRole("button", { name: "Open" }).click();
-  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
 }
 /** A second screen for the same shop. */
 export async function another(browser: Browser, shop: number) {

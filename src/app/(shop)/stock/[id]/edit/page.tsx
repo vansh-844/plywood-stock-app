@@ -12,5 +12,5 @@ export default async function Page({ params }: PageProps<"/stock/[id]/edit">) {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { p, words } = await read(async (ctx) => ({ p: await product(ctx, id), words: await productWords(ctx) }), { owner: true });
   if (!p) notFound();
-  return <div className="mx-auto w-full max-w-2xl space-y-4"><Head title="Change item" back={`/stock/${id}`} /><ProductForm item={p} words={words} /></div>;
+  return <div className="page max-w-[760px]"><Head title="Change item" back={`/stock/${id}`} /><ProductForm item={p} words={words} /></div>;
 }

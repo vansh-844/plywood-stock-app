@@ -8,4 +8,4 @@ GST billing, stock and customer credit for a small plywood, hardware and doors s
 
 **Put it online:** see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-Built with Next.js, TypeScript and PostgreSQL. The Hind font is under the SIL Open Font License, see `assets/fonts/OFL.txt`.
+Built with Next.js, TypeScript and PostgreSQL. The fonts are under the SIL Open Font License: Figtree and Anek Devanagari on screen (`src/fonts`), Hind on printed bills (`assets/fonts`).

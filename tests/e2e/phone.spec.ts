@@ -14,7 +14,7 @@ test("a sale on a phone: a cut size, a new customer and part credit", async ({ p
   await expect(box.getByLabel("Full sheets used")).toHaveAttribute("placeholder", "2"); // three pieces fit on one 8x4 sheet
   await expect(box).toContainText("4×2.5 ft, 40 sq ft");
   await box.getByRole("button", { name: "Add to bill" }).tap();
-  await page.getByRole("button", { name: /Payment →/ }).tap();
+  await page.getByRole("button", { name: /Payment$/ }).tap();
   await expect(page.getByTestId("total")).toHaveText("₹5,192"); // 4,400 + 18%
   await page.getByRole("combobox", { name: "Customer" }).fill("Naveen Carpenter");
   await page.getByRole("option", { name: /Add Naveen/ }).tap();
@@ -46,7 +46,7 @@ test("a return on a phone, then more cash than the bill gives change", async ({ 
   await page.getByRole("combobox", { name: "Add an item" }).fill("hinge");
   await matches(page).first().tap();
   await page.getByRole("button", { name: "Add to bill" }).tap();
-  await page.getByRole("button", { name: /Payment →/ }).tap();
+  await page.getByRole("button", { name: /Payment$/ }).tap();
   await page.getByRole("button", { name: "Cash" }).tap();
   await page.getByLabel("Cash received").fill("100");
   await expect(page.getByText("Give back ₹47")).toBeVisible(); // 45 + 18% = 53
@@ -86,7 +86,7 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   for (const path of ["/admin", "/admin/shops/new", shop, `${shop}?new=1`, "/admin/me"]) await check(page, path);
   await page.goto(shop);
   await page.getByRole("button", { name: "Work in this shop" }).tap();
-  await expect(page.getByRole("link", { name: "← All shops" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "All shops", exact: true })).toBeVisible();
   for (const path of ["/", "/today", "/settings"]) await check(page, path);
   expect(faults).toEqual([]);
 });

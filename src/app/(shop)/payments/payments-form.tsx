@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { METHOD_NAME, METHODS, count, type Method } from "@/lib/labels";
 import { inr, parseRupees } from "@/lib/money";
-import { Problem } from "@/ui/bits";
+import { Note, Problem } from "@/ui/bits";
 import { call, newId, useCall } from "@/ui/call";
 import { Dialog } from "@/ui/dialog";
 import { methodKey, Rupees } from "@/ui/fields";
+import { Icon } from "@/ui/icons";
 import { CustomerForm, owesText, PersonPicker, SupplierForm, type Person } from "@/ui/people";
 import { useStored } from "@/ui/stored";
 
@@ -90,38 +91,38 @@ export function PaymentsForm({ storeKey, direction, today, owner, shopState, def
     router.refresh();
   };
 
-  const cols = "md:grid-cols-[minmax(0,1.5fr)_150px_120px_170px_minmax(0,1fr)_44px]";
+  const cols = "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.85fr)_minmax(0,1.05fr)_minmax(0,1.15fr)_36px]";
   return (
-    <div ref={box} className="space-y-3" onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), save())}>
+    <div ref={box} className="space-y-4" onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), save())}>
       {done && (
-        <p role="status" className="good flex flex-wrap items-center gap-x-4">
-          <span>{count(done.n, "payment")} saved, {inr(done.total)}.</span>
-          {done.n === 1 && <a className="link text-good-ink" href={`/api/files/receipt/${done.id}`} target="_blank">Receipt</a>}
-        </p>
+        <Note kind="good" role="status" className="items-center">
+          <span className="flex flex-wrap items-center justify-between gap-x-4"><span>{count(done.n, "payment")} saved, {inr(done.total)}.</span>
+          {done.n === 1 && <a className="link -my-2" href={`/api/files/receipt/${done.id}`} target="_blank">Receipt</a>}</span>
+        </Note>
       )}
-      <div className="rounded-xl md:border md:border-line md:bg-white">
-        <div aria-hidden className={`hidden gap-2 rounded-t-xl bg-page px-3 py-2 text-[15px] font-semibold text-muted md:grid ${cols}`}><span>{isIn ? "From" : "To"}</span><span>Amount</span><span>Method</span><span>Date</span><span>Note</span><span /></div>
-        <div className="space-y-3 md:space-y-0">
+      <div>
+        <div aria-hidden className={`hidden gap-2.5 border-b border-line pb-2 text-[14px] font-semibold text-muted lg:grid ${cols}`}><span>{isIn ? "From" : "To"}</span><span>Amount</span><span>Method</span><span>Date</span><span>Note</span><span /></div>
+        <div className="max-lg:space-y-2.5">
           {s.lines.map((l, i) => {
             const p = personOf(l), bad = (used(l) && tried && problem(l)) || serverLine(l) || "", amount = parseRupees(l.amount) ?? 0, warn = twin(l);
             const next = p?.balance !== undefined ? p.balance + (isIn ? -amount : amount) : null;
             return (
-              <div key={l.key} data-line={l.key} role="group" aria-label={`Payment ${i + 1}`} className={`grid grid-cols-2 gap-2 border-line p-3 max-md:rounded-xl max-md:border md:items-start md:border-t ${cols} ${bad ? "bg-warn" : "bg-white"}`}>
-                <div data-part="who" className="max-md:col-span-2">
+              <div key={l.key} data-line={l.key} role="group" aria-label={`Payment ${i + 1}`} className={`grid grid-cols-2 gap-2 max-lg:rounded-[18px] max-lg:bg-soft max-lg:p-3 max-lg:[--fill:white] lg:items-start lg:gap-2.5 lg:border-b lg:border-line lg:py-2.5 ${cols}`}>
+                <div data-part="who" className="max-lg:col-span-2">
                   <PersonPicker label={isIn ? "From" : "To"} people={all} text={l.text} invalid={!!bad && !l.who} placeholder={isIn ? "Name or phone" : "Supplier or customer"}
                     onText={(text) => change(l.key, { text, who: null, bill: null })} onPick={(x) => (change(l.key, { who: { kind: x.kind, id: x.id }, text: x.name, bill: null }), focus(l.key, "amount"))}
                     onNew={(typed) => setAdding({ key: l.key, typed, kind: isIn ? "customer" : null })} newWord={isIn ? "customer" : "name"} onKey={(e) => e.key === "Enter" && !e.ctrlKey && (e.preventDefault(), focus(l.key, "amount"))} />
-                  {p && p.balance !== undefined && <p className="hint mt-1">{amount ? `${owesText(p.balance)}, then ${next! < 0 ? `shop owes ${inr(-next!)}` : inr(next!)}` : owesText(p.balance)}</p>}
-                  {l.bill && <p className="hint mt-1">For bill {l.bill.number}. <button type="button" className="text-blue underline" onClick={() => change(l.key, { bill: null })}>Clear oldest dues instead</button></p>}
+                  {p && p.balance !== undefined && <p className="hint mx-0.5 mt-1.5">{amount ? `${owesText(p.balance)}, then ${next! < 0 ? `shop owes ${inr(-next!)}` : inr(next!)}` : owesText(p.balance)}</p>}
+                  {l.bill && <p className="hint mx-0.5 mt-1">For bill {l.bill.number}. <button type="button" className="font-semibold text-ink underline underline-offset-2" onClick={() => change(l.key, { bill: null })}>Clear oldest dues instead</button></p>}
                 </div>
-                <div data-part="amount"><Rupees aria-label="Amount" placeholder="0" value={l.amount} bad={!!bad && !amount} onChange={(e) => change(l.key, { amount: e.target.value })}
+                <div data-part="amount"><Rupees aria-label="Amount" className="font-semibold" placeholder="0" value={l.amount} bad={!!bad && !amount} onChange={(e) => change(l.key, { amount: e.target.value })}
                   onKeyDown={(e) => { const m = methodKey(e); if (m) (e.preventDefault(), change(l.key, { method: m })); else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) (e.preventDefault(), focus(l.key, "note")); }} /></div>
-                <select aria-label="Method" className="field" value={l.method} onChange={(e) => change(l.key, { method: e.target.value as Method })}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_NAME[m]}</option>)}</select>
-                <input aria-label="Date" type="date" className="field px-2" value={l.date} max={today} onChange={(e) => change(l.key, { date: e.target.value })} />
+                <select aria-label="Method" className="field font-semibold" value={l.method} onChange={(e) => change(l.key, { method: e.target.value as Method })}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_NAME[m]}</option>)}</select>
+                <input aria-label="Date" type="date" className="field px-2.5 text-[15.5px]" value={l.date} max={today} onChange={(e) => change(l.key, { date: e.target.value })} />
                 <div data-part="note"><input aria-label="Note" className="field" placeholder={l.method === "cheque" ? "Cheque number" : "Note"} maxLength={200} value={l.note} onChange={(e) => change(l.key, { note: e.target.value })}
                   onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && (e.preventDefault(), focus(after(l.key), "who"))} /></div>
-                {used(l) ? <button type="button" onClick={() => remove(l.key)} aria-label={`Remove payment ${i + 1}`} className="grid min-h-11 place-items-center rounded-lg text-muted hover:bg-page max-md:col-span-2"><span className="md:text-xl"><span className="md:hidden">Remove this line</span><span className="max-md:hidden">×</span></span></button> : <span className="max-md:hidden" />}
-                {(bad || warn) && <p className="col-span-full text-[15px] font-medium text-orange">{bad || warn}</p>}
+                {used(l) ? <button type="button" onClick={() => remove(l.key)} aria-label={`Remove payment ${i + 1}`} className="flex min-h-11 items-center justify-start rounded-xl text-muted max-lg:col-span-2 max-lg:-my-1.5 lg:min-h-[52px] lg:justify-center lg:hover:bg-soft"><span className="text-[14.5px] font-semibold underline underline-offset-4 lg:hidden">Remove this line</span><Icon name="x" size={19} className="max-lg:hidden" /></button> : <span className="max-lg:hidden" />}
+                {(bad || warn) && <p className="bad col-span-full mx-0.5">{bad || warn}</p>}
               </div>
             );
           })}
@@ -129,14 +130,14 @@ export function PaymentsForm({ storeKey, direction, today, owner, shopState, def
       </div>
       <Problem error={error} />
       {tried && !error && filled.some(problem) && <Problem>Nothing is saved yet. Fix the lines marked in orange</Problem>}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <button type="button" className={`btn btn-main max-md:w-full ${isIn ? "" : "btn-out"}`} disabled={busy || !filled.length} onClick={save}>{busy ? "Saving" : filled.length > 1 ? `Save ${filled.length} payments, ${inr(total)}` : `Save payment${total ? `, ${inr(total)}` : ""}`}</button>
-        {filled.length > 1 && <p className="tabular-nums">{totals.map(([m, n]) => `${METHOD_NAME[m]} ${inr(n)}`).join(", ")}</p>}
-        <p className="hint max-md:hidden">In the amount box, press C for cash, U for UPI, B for bank, Q for cheque. Enter goes to the next box.</p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <button type="button" className={`btn min-h-[58px] max-md:w-full ${isIn ? "btn-main" : "btn-out"}`} disabled={busy || !filled.length} onClick={save}>{busy ? "Saving" : filled.length > 1 ? `Save ${filled.length} payments, ${inr(total)}` : `Save payment${total ? `, ${inr(total)}` : ""}`}</button>
+        {filled.length > 1 && <p className="font-semibold tabular-nums">{totals.map(([m, n]) => `${METHOD_NAME[m]} ${inr(n)}`).join(", ")}</p>}
+        <p className="hint basis-full text-[15px] max-md:hidden">In the amount box, press C for cash, U for UPI, B for bank, Q for cheque. Enter goes to the next box.</p>
       </div>
       {adding && (
         <Dialog title={adding.kind === "customer" ? "New customer" : adding.kind === "supplier" ? "New supplier" : `Who is ${adding.typed}?`} onClose={() => setAdding(null)}>
-          {adding.kind === null ? <div className="grid gap-3"><button type="button" className="btn" onClick={() => setAdding({ ...adding, kind: "supplier" })}>A supplier or someone else we pay</button><button type="button" className="btn" onClick={() => setAdding({ ...adding, kind: "customer" })}>A customer getting money back</button></div>
+          {adding.kind === null ? <div className="grid gap-2.5"><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "supplier" })}>A supplier or someone else we pay</button><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "customer" })}>A customer getting money back</button></div>
             : adding.kind === "supplier" ? <SupplierForm start={{ name: adding.typed }} onSaved={(x) => newPerson({ ...x, kind: "supplier" })} />
             : <CustomerForm start={{ typed: adding.typed }} owner={owner} shopState={shopState} defaultLimit={defaultLimit} onSaved={(x) => newPerson({ kind: "customer", id: x.id, name: x.name, phone: x.phone, balance: 0 })} />}
         </Dialog>

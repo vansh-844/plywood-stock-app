@@ -8,5 +8,5 @@ export const metadata: Metadata = { title: "My PIN and password" };
 
 export default async function Page() {
   if (await read(async (ctx) => ctx.user.role === "admin", { owner: true })) redirect("/admin/me");
-  return <div className="mx-auto w-full max-w-md space-y-4"><Head title="My PIN and password" back="/settings" /><MyForm /></div>;
+  return <div className="page max-w-[520px]"><Head title="My PIN and password" back="/settings" /><MyForm /></div>;
 }

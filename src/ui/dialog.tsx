@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
+import { Icon } from "./icons";
 
-/** A box over the page. Show it by rendering it. The browser keeps the keyboard inside and closes on Escape. */
+/** A sheet from the bottom of a phone, a box in the middle of a laptop. Show it by rendering it. The browser keeps the keyboard inside and closes on Escape. */
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -17,12 +18,25 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   }, []);
   return (
     <dialog ref={ref} tabIndex={-1} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      className={`max-h-[94dvh] w-[calc(100vw-20px)] overflow-y-auto rounded-2xl outline-none bg-white p-4 sm:p-6 ${wide ? "max-w-2xl" : "max-w-md"}`}>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <h2 className="pt-2">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Close" className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-2xl hover:bg-page">×</button>
+      className={`[--fill:var(--color-soft)] mx-auto mt-auto mb-0 max-h-[94dvh] w-full max-w-none overflow-y-auto rounded-t-[26px] bg-white px-[18px] pt-[18px] pb-[calc(22px+env(safe-area-inset-bottom))] outline-none md:my-auto md:rounded-3xl md:p-6 md:shadow-2xl ${wide ? "md:max-w-2xl" : "md:max-w-[480px]"}`}>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="title min-w-0 break-words">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="icon-btn"><Icon name="x" size={21} weight={2.1} /></button>
       </div>
       {children}
     </dialog>
+  );
+}
+
+/** Asks once more before something is cleared, removed or switched off. */
+export function Confirm({ title, children, button, onYes, onClose }: { title: string; children?: ReactNode; button: string; onYes: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      {children && <p className="mb-5 text-[17px]">{children}</p>}
+      <div className="flex gap-2.5">
+        <button type="button" className="btn btn-out flex-1" onClick={() => (onClose(), onYes())}>{button}</button>
+        <button type="button" className="btn btn-big" onClick={onClose}>Go back</button>
+      </div>
+    </Dialog>
   );
 }

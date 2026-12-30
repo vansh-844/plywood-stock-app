@@ -8,5 +8,5 @@ export const metadata: Metadata = { title: "People and phones" };
 
 export default async function Page() {
   const d = await read(async (ctx) => ({ workers: await workers(ctx), devices: await devices(ctx), here: ctx.deviceId }), { owner: true });
-  return <div className="mx-auto w-full max-w-2xl space-y-4"><Head title="People and phones" back="/settings" /><People {...d} /></div>;
+  return <div className="page max-w-[760px]"><Head title="People and phones" back="/settings" /><People {...d} /></div>;
 }

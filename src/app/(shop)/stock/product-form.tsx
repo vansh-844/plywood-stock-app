@@ -5,7 +5,7 @@ import { GST_RATES, PIECE_UNITS } from "@/lib/gst";
 import { sizeText } from "@/lib/labels";
 import { inr, num, parseQty, parseRupees, toInput } from "@/lib/money";
 import type { Item } from "@/server/queries";
-import { Field, Problem } from "@/ui/bits";
+import { Field, More, Problem } from "@/ui/bits";
 import { call, newId, useCall } from "@/ui/call";
 import { Num, Rupees } from "@/ui/fields";
 
@@ -40,38 +40,38 @@ export function ProductForm({ item, words }: { item?: Omit<Item, "sizes"> & { si
   });
   const list = (id: string, xs: string[]) => <datalist id={id}>{xs.map((x) => <option key={x} value={x} />)}</datalist>;
   return (
-    <form className="card space-y-5" onSubmit={(e) => (e.preventDefault(), save())}>
+    <form className="page" onSubmit={(e) => (e.preventDefault(), save())}>
       {!item && (
         <fieldset><legend className="label">How is it sold?</legend>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="chip rounded-xl" aria-pressed={area} onClick={() => set({ unit: "sqft", word: "sheet" })}>By square foot</button>
-            <button type="button" className="chip rounded-xl" aria-pressed={!area} onClick={() => set({ unit: "each", word: "piece" })}>By piece, box or kg</button>
+            <button type="button" className="opt min-h-16" aria-pressed={area} onClick={() => set({ unit: "sqft", word: "sheet" })}><span>By square foot</span><small>Ply, laminate, doors</small></button>
+            <button type="button" className="opt min-h-16" aria-pressed={!area} onClick={() => set({ unit: "each", word: "piece" })}><span>By piece, box or kg</span><small>Hinges, nails, glue</small></button>
           </div>
         </fieldset>
       )}
       <Field label="Name" hint={area ? "Put the thickness in the name, like BWP ply 18 mm" : "Put the size in the name, like SS hinge 4 inch"}><input className="field" required maxLength={120} value={v.name} onChange={(e) => set({ name: e.target.value })} autoFocus={!item} autoComplete="off" /></Field>
-      {!item && <div className="grid grid-cols-2 gap-4">
+      {!item && <div className={`grid gap-3 ${area ? "grid-cols-2" : ""}`}>
         {area ? <>
           <Field label="Counted as"><select className="field" value={v.word} onChange={(e) => set({ word: e.target.value, dimUnit: e.target.value === "door" ? "in" : "ft" })}><option value="sheet">Sheets</option><option value="door">Doors</option><option value="piece">Pieces</option></select></Field>
           <Field label="Sizes are in"><select className="field" value={v.dimUnit} onChange={(e) => set({ dimUnit: e.target.value as "ft" })}><option value="ft">Feet</option><option value="in">Inches</option></select></Field>
         </> : <Field label="Counted in"><select className="field" value={v.word} onChange={(e) => set({ word: e.target.value })}>{PIECE_UNITS.map((u) => <option key={u.word}>{u.word}</option>)}</select></Field>}
       </div>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label={`Price per ${area ? "sq ft" : v.word}`} hint="Before GST"><Rupees value={v.rate} bad={tried && rate === null} onChange={(e) => set({ rate: e.target.value })} /></Field>
+        <Field label={`Price per ${area ? "sq ft" : v.word}`} hint="Before GST" error={tried && rate === null ? "Enter the price" : undefined}><Rupees value={v.rate} bad={tried && rate === null} onChange={(e) => set({ rate: e.target.value })} /></Field>
         <Field label="GST"><select className="field" value={v.gstBp} onChange={(e) => set({ gstBp: Number(e.target.value) })}>{GST_RATES.map((g) => <option key={g} value={g}>{g / 100}%</option>)}</select></Field>
         <Field label="HSN code" hint="Your accountant knows it"><input className="field" inputMode="numeric" maxLength={8} value={v.hsn} onChange={(e) => set({ hsn: e.target.value.replace(/\D/g, "") })} /></Field>
       </div>
-      <fieldset className="space-y-3">
-        <legend className="label">{area ? "Sizes and stock" : "Stock"}</legend>
+      <fieldset className="space-y-2.5">
+        <legend className="mb-2.5 text-xl font-bold tracking-tight">{area ? "Sizes and stock" : "Stock"}</legend>
         {rows.map((s) => (
-          <div key={s.key} className="grid grid-cols-2 items-end gap-3 rounded-xl bg-page p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-            {area && (s.id ? <p className="col-span-2 self-center font-semibold">{sizeText({ length: parseQty(s.length), width: parseQty(s.width) }, v.dimUnit)}</p> : <>
+          <div key={s.key} className="panel grid grid-cols-2 items-end gap-2.5 p-3.5 sm:grid-cols-4">
+            {area && (s.id ? <p className="self-center text-[17px] font-bold">{sizeText({ length: parseQty(s.length), width: parseQty(s.width) }, v.dimUnit)}</p> : <>
               <Field label={`Length, ${v.dimUnit}`}><Num value={s.length} onChange={(e) => setSize(s.key, { length: e.target.value })} /></Field>
               <Field label={`Width, ${v.dimUnit}`}><Num value={s.width} onChange={(e) => setSize(s.key, { width: e.target.value })} /></Field>
             </>)}
-            {s.id ? <p className="hint self-center">{s.qty} in stock now</p> : <Field label="In stock now"><Num placeholder="0" value={s.opening} onChange={(e) => setSize(s.key, { opening: e.target.value })} /></Field>}
+            {s.id ? <p className="self-center text-muted">{s.qty} in stock now</p> : <Field label="In stock now"><Num placeholder="0" value={s.opening} onChange={(e) => setSize(s.key, { opening: e.target.value })} /></Field>}
             <Field label="Low when at"><Num placeholder="Never" value={s.low} onChange={(e) => setSize(s.key, { low: e.target.value })} /></Field>
-            {area && rows.length > 1 && <button type="button" className="btn btn-small" onClick={() => setSizes(sizes.filter((x) => x.key !== s.key))}>Remove</button>}
+            {area && rows.length > 1 && <button type="button" className={`btn btn-white justify-self-start ${s.id ? "min-h-[52px]" : ""}`} onClick={() => setSizes(sizes.filter((x) => x.key !== s.key))}>Remove</button>}
           </div>
         ))}
         {area && <div className="flex flex-wrap gap-2">
@@ -81,18 +81,18 @@ export function ProductForm({ item, words }: { item?: Omit<Item, "sizes"> & { si
           <button type="button" className="chip" onClick={() => setSizes([...sizes, row()])}>+ Another size</button>
         </div>}
       </fieldset>
-      <details open={!!item} className="rounded-xl border border-line px-4"><summary className="link py-1">Type, brand and grade, to find it faster</summary>
-        <div className="grid gap-4 pb-4 sm:grid-cols-2">
+      <More title="Type, brand and grade, to find it faster" open={!!item}>
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Type"><input className="field" list="w-cat" maxLength={40} placeholder="Plywood, Doors, Hardware" value={v.category} onChange={(e) => set({ category: e.target.value })} />{list("w-cat", words.categories)}</Field>
           <Field label="Brand"><input className="field" list="w-brand" maxLength={40} value={v.brand} onChange={(e) => set({ brand: e.target.value })} />{list("w-brand", words.brands)}</Field>
           <Field label="Grade"><input className="field" list="w-grade" maxLength={40} placeholder="BWP, MR" value={v.grade} onChange={(e) => set({ grade: e.target.value })} />{list("w-grade", words.grades)}</Field>
           <Field label="Thickness, mm"><Num value={v.thickness} onChange={(e) => set({ thickness: e.target.value })} /></Field>
         </div>
-      </details>
-      {item && rate !== null && rate !== item.rate && <p className="hint">Price changes from {inr(item.rate)} to {inr(rate)}. Old bills stay as they are.</p>}
+      </More>
+      {item && rate !== null && rate !== item.rate && <p className="hint text-[15px]">Price changes from {inr(item.rate)} to {inr(rate)}. Old bills stay as they are.</p>}
       {tried && bad && <Problem>{bad}</Problem>}
       <Problem error={error} />
-      <button className="btn btn-main max-sm:w-full" disabled={busy || !v.name.trim()}>{busy ? "Saving" : "Save item"}</button>
+      <div className="bar"><button className="btn btn-main" disabled={busy || !v.name.trim()}>{busy ? "Saving" : "Save item"}</button></div>
     </form>
   );
 }

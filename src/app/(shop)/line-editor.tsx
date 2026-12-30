@@ -6,7 +6,7 @@ import { inr, parseQty } from "@/lib/money";
 import type { Item } from "@/server/queries";
 import { Field, Problem } from "@/ui/bits";
 import { Dialog } from "@/ui/dialog";
-import { Discount, Num, Rupees } from "@/ui/fields";
+import { Discount, Num, Rupees, Stepper } from "@/ui/fields";
 
 /** Size, count, price and discount of one line. Handles cut sizes and sizes made to order too. */
 export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
@@ -27,17 +27,17 @@ export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
             <legend className="label">Size</legend>
             <div className="grid grid-cols-2 gap-2">
               {full.map((s) => (
-                <button key={s.id} type="button" className="chip h-auto flex-col rounded-xl py-1.5" aria-pressed={!l.cut && l.stockItemId === s.id} onClick={() => set({ stockItemId: s.id, cut: false })}>
-                  <span className="font-semibold">{sizeText(s, item.dimUnit)}</span><span className="text-[14px]">{s.qty > 0 ? `${s.qty} in stock` : "None in stock"}</span>
+                <button key={s.id} type="button" className="opt" aria-pressed={!l.cut && l.stockItemId === s.id} onClick={() => set({ stockItemId: s.id, cut: false })}>
+                  <span>{sizeText(s, item.dimUnit)}</span><small>{s.qty > 0 ? `${s.qty} in stock` : "None in stock"}</small>
                 </button>
               ))}
-              <button type="button" className="chip h-auto rounded-xl" aria-pressed={l.cut} onClick={() => set({ cut: true })}>Other size</button>
+              <button type="button" className="opt" aria-pressed={l.cut} onClick={() => set({ cut: true })}><span>Other size</span><small>Cut or made to order</small></button>
             </div>
           </fieldset>
         )}
         {area && l.cut && (
-          <div className="space-y-3 rounded-xl bg-page p-3">
-            <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
               <Field label={`Length, ${item.dimUnit}`}><Num value={l.length} onChange={(e) => set({ length: e.target.value })} autoFocus /></Field>
               <Field label={`Width, ${item.dimUnit}`}><Num value={l.width} onChange={(e) => set({ width: e.target.value })} /></Field>
             </div>
@@ -53,25 +53,21 @@ export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
         {/* Not one label around everything: tapping it would press the minus button */}
         <div>
           <span aria-hidden className="label">{many}</span>
-          <span className="flex gap-2">
-            <button type="button" className="btn w-14 text-2xl" onClick={() => step(-1)} aria-label="One less">−</button>
-            <Num aria-label={many} className="text-center text-xl font-semibold" inputMode={item.allowFraction ? "decimal" : "numeric"} value={l.qty} onChange={(e) => set({ qty: e.target.value })} />
-            <button type="button" className="btn w-14 text-2xl" onClick={() => step(1)} aria-label="One more">+</button>
-          </span>
-          {w.short && <span className="mt-1 block text-[15px] font-medium text-orange">{w.short}</span>}
+          <Stepper label={many} inputMode={item.allowFraction ? "decimal" : "numeric"} value={l.qty} onChange={(e) => set({ qty: e.target.value })} onStep={step} />
+          {w.short && <span className="bad mt-1.5">{w.short}</span>}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2.5">
           <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
           <div><span className="label">Discount</span><Discount label="Discount on this item" value={l.discount} pct={l.pct} onChange={set} /></div>
         </div>
         {tried && w.problem && <Problem>{w.problem}</Problem>}
-        <p className="flex items-baseline justify-between rounded-xl bg-blue-light px-4 py-3" aria-live="polite">
-          <span>{w.problem ? <span className="text-muted">{w.problem}</span> : [w.sizeText, w.detail].filter(Boolean).join(", ") || count(w.qty, item.word)}</span>
-          <strong className="text-xl tabular-nums">{inr(w.net)}</strong>
+        <p className="flex items-baseline justify-between gap-3 px-0.5" aria-live="polite">
+          <span className="font-medium text-muted">{w.problem || [w.sizeText, w.detail].filter(Boolean).join(", ") || count(w.qty, item.word)}</span>{" "}
+          <strong className="text-[28px] leading-tight tracking-tight tabular-nums">{inr(w.net)}</strong>
         </p>
-        <div className="flex gap-3">
-          <button className="btn btn-main flex-1">{isNew ? "Add to bill" : "Done"}</button>
-          {!isNew && <button type="button" className="btn btn-bad" onClick={onRemove}>Remove</button>}
+        <div className="flex gap-2.5">
+          <button className="btn btn-main min-h-[58px] flex-1">{isNew ? "Add to bill" : "Done"}</button>
+          {!isNew && <button type="button" className="btn btn-big btn-bad" onClick={onRemove}>Remove</button>}
         </div>
       </form>
     </Dialog>

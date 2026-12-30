@@ -8,12 +8,15 @@ import { inr, rupees } from "@/lib/money";
 import { read } from "@/server/auth";
 import { isOwner, mayPayOut } from "@/server/context";
 import { account, shop, type AccountRow } from "@/server/queries";
-import { Empty, Head } from "@/ui/bits";
+import { Empty, H2, Head, Note, Words } from "@/ui/bits";
+import { Icon, Pic, type IconName } from "@/ui/icons";
 import { CancelPayment } from "../../payments/cancel-payment";
 import { Statement } from "./statement";
 
 export const metadata: Metadata = { title: "Customer" };
 
+const LINK = "underline decoration-edge underline-offset-4 hover:decoration-ink";
+const PICS: Record<string, IconName> = { bill: "bill", bill_cancel: "bill", payment_in: "payments", payment_out: "payments", payment_cancel: "payments", credit_note: "ret" };
 const by = (r: AccountRow) => (r.method === "upi" ? "UPI" : r.method);
 const what = (r: AccountRow) => ({
   opening: "Dues from before this app", bill: `Bill ${r.billNumber}`, bill_cancel: `Bill ${r.billNumber} cancelled`,
@@ -33,63 +36,65 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
   return (
     <>
       <Head title={c.name} sub={[phoneText(c.phone), c.address, c.gstin && `GST ${c.gstin}`].filter(Boolean).join(", ")} back="/customers">
-        <Link className="link" href={`/customers/${id}/edit`}>Change details</Link>
+        <Link className="btn" href={`/customers/${id}/edit`}><Icon name="edit" size={19} />Change details</Link>
       </Head>
-      <div className="grid items-start gap-4 md:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid items-start gap-x-9 gap-y-4 lg:grid-cols-[350px_minmax(0,1fr)]">
         <div className="space-y-4">
-          <div className="card">
-            <p className="hint">{c.balance < 0 ? "The shop owes them" : "Owes"}</p>
-            <p className="text-3xl font-semibold tabular-nums" data-testid="balance">{inr(Math.abs(c.balance))}</p>
-            <p className={c.balance > c.creditLimit ? "font-medium text-orange" : "hint"}>Credit limit {inr(c.creditLimit)}</p>
-            {blocked.length > 0 && <div className="warn mt-3"><p className="font-semibold">No new bills</p>{blocked.map((t) => <p key={t}>{t}</p>)}</div>}
-            <div className="mt-4 grid gap-3">
+          <div className="panel">
+            <p className="text-[15px] font-medium text-muted">{c.balance < 0 ? "The shop owes them" : "Owes"}</p>
+            <p className="huge" data-testid="balance">{inr(Math.abs(c.balance))}</p>
+            <p className={`mt-1 text-[15.5px] ${c.balance > c.creditLimit ? "font-semibold text-orange" : "font-medium text-muted"}`}>Credit limit {inr(c.creditLimit)}</p>
+            {blocked.length > 0 && <Note className="mt-3.5"><p className="text-[17px] font-bold">No new bills</p>{blocked.map((t) => <p key={t} className="mt-1">{t}</p>)}</Note>}
+            <div className="mt-4 grid gap-2.5">
               <Link className="btn btn-main" href={`/payments?customer=${id}`}>Take payment</Link>
-              {!blocked.length && <Link className="btn" href={`/?customer=${id}`}>New bill</Link>}
-              {payOut && c.balance < 0 && <Link className="btn" href={`/payments?out=1&customer=${id}`}>Give money back</Link>}
+              {!blocked.length && <Link className="btn btn-big btn-white" href={`/?customer=${id}`}>New bill</Link>}
+              {payOut && c.balance < 0 && <Link className="btn btn-big btn-white" href={`/payments?out=1&customer=${id}`}>Give money back</Link>}
             </div>
           </div>
           {a.aged.dues.length > 0 && c.balance > 0 && (
-            <div className="list">
-              <h2 className="px-4 py-3">Not paid yet</h2>
-              {a.aged.dues.map((d, i) => {
-                const days = daysBetween(d.date, day);
-                return (
-                  <div key={i} className="row">
-                    <span className="flex-1">{d.billId ? <Link className="font-medium text-blue underline underline-offset-2" href={`/bills/${d.billId}`}>Bill {numbers.get(d.billId)}</Link> : <span className="font-medium">Earlier dues</span>}
-                      <span className="hint block">{showDay(d.date, day)}, {days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} old`}</span></span>
-                    <span className="text-right"><span className="num block font-semibold">{inr(d.left)}</span>{d.billId && <Link className="text-[15px] font-medium text-blue underline underline-offset-2" href={`/payments?customer=${id}&bill=${d.billId}`}>Pay this one</Link>}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <section aria-label="Not paid yet">
+              <H2>Not paid yet</H2>
+              <div className="list">
+                {a.aged.dues.map((d, i) => {
+                  const days = daysBetween(d.date, day);
+                  return (
+                    <div key={i} className="row">
+                      <Words name={d.billId ? <Link className={LINK} href={`/bills/${d.billId}`}>Bill {numbers.get(d.billId)}</Link> : "Earlier dues"} sub={`${showDay(d.date, day)}, ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} old`}`} />
+                      <span className="text-right"><span className="num amount block">{inr(d.left)}</span>{d.billId && <Link className="link min-h-7 text-[14.5px]" href={`/payments?customer=${id}&bill=${d.billId}`}>Pay this one</Link>}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           )}
           <Statement id={id} name={c.name} phone={c.phone} shop={s.name} balance={c.balance} first={a.rows[0]?.day ?? day} today={day} />
         </div>
         <section aria-label="History">
-          <h2 className="mb-2">History</h2>
+          <H2>History</H2>
           {rows.length ? (
             <div className="list">
               {rows.map((r) => (
                 <div key={r.seq} className="row items-start">
+                  <Pic name={PICS[r.kind] ?? "customers"} good={r.kind === "payment_in"} />
                   <div className="min-w-0 flex-1">
-                    {r.billId && (r.kind === "bill" || r.kind === "bill_cancel" || r.kind === "credit_note") ? <Link className="font-medium text-blue underline underline-offset-2" href={`/bills/${r.billId}`}>{what(r)}</Link> : <span className="font-medium">{what(r)}</span>}
-                    {r.paymentStatus === "cancelled" && r.kind !== "payment_cancel" && <span className="tag ml-2">Cancelled</span>}
-                    <p className="hint">{showDay(r.day, day)}, by {r.by}{r.note && `. ${r.note}`}</p>
+                    <span className="name">{r.billId && (r.kind === "bill" || r.kind === "bill_cancel" || r.kind === "credit_note") ? <Link className={LINK} href={`/bills/${r.billId}`}>{what(r)}</Link> : what(r)}
+                      {r.paymentStatus === "cancelled" && r.kind !== "payment_cancel" && <> <span className="tag">Cancelled</span></>}</span>
+                    <p className="hint mt-0.5">{showDay(r.day, day)}, by {r.by}{r.note && `. ${r.note}`}</p>
                     {(r.kind === "payment_in" || r.kind === "payment_out") && r.paymentNumber && r.paymentStatus === "ok" && (
-                      <div className="flex gap-4">
-                        <a className="link text-[15px]" href={`/api/files/receipt/${r.paymentId}`} target="_blank">Receipt</a>
+                      <div className="-mb-2 flex gap-4">
+                        <a className="link text-[14.5px]" href={`/api/files/receipt/${r.paymentId}`} target="_blank">Receipt</a>
                         {canCancel(r) && <CancelPayment id={r.paymentId!} title={`Cancel ${inr(Math.abs(r.amount))} from ${showDay(r.day, day)}?`} />}
                       </div>
                     )}
                   </div>
                   <div className="text-right">
-                    <span className={`num block font-semibold ${r.amount < 0 ? "text-good-ink" : ""}`}>{r.amount < 0 ? "−" : "+"}{rupees(Math.abs(r.amount))}</span>
+                    <span className={`num amount block ${r.amount < 0 ? "text-good-ink" : ""}`}>{r.amount < 0 ? "−" : "+"}{rupees(Math.abs(r.amount))}</span>
                     <span className="hint tabular-nums">{r.after < 0 ? `Shop owes ${rupees(-r.after)}` : `Owes ${rupees(r.after)}`}</span>
                   </div>
                 </div>
               ))}
             </div>
-          ) : <Empty>Nothing yet</Empty>}
+          ) : <Empty icon="clock">Nothing yet</Empty>}
         </section>
       </div>
     </>

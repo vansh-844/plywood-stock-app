@@ -4,9 +4,10 @@ import { useState } from "react";
 import { count, sizeText } from "@/lib/labels";
 import { parseRupees, toInput } from "@/lib/money";
 import type { GoodsLine } from "@/server/queries";
-import { Problem } from "@/ui/bits";
+import { Note, Problem, Words } from "@/ui/bits";
 import { call, useCall } from "@/ui/call";
 import { Rupees } from "@/ui/fields";
+import { goodsIcon, Pic } from "@/ui/icons";
 import { ReasonDialog } from "@/ui/people";
 
 export function GoodsLines({ id, lines, owner, ok }: { id: string; lines: GoodsLine[]; owner: boolean; ok: boolean }) {
@@ -21,16 +22,16 @@ export function GoodsLines({ id, lines, owner, ok }: { id: string; lines: GoodsL
       <div className="list">
         {lines.map((l) => (
           <div key={l.id} className="row flex-wrap">
-            <span className="min-w-44 flex-1"><span className="block font-medium">{[l.name, sizeText(l, l.dimUnit)].filter(Boolean).join(", ")}</span><span className="hint block">{count(l.qty, l.word)}</span></span>
-            {owner && ok && <label className="w-40"><span className="hint">Cost per {l.word}</span><Rupees placeholder="Not entered" value={cost[l.id]} bad={bad(cost[l.id])} onChange={(e) => (setCost({ ...cost, [l.id]: e.target.value }), setSaved(false))} /></label>}
+            <Pic name={goodsIcon(l.word)} /><Words className="min-w-44" name={[l.name, sizeText(l, l.dimUnit)].filter(Boolean).join(", ")} sub={count(l.qty, l.word)} />
+            {owner && ok && <label className="w-44 max-md:w-full max-md:pl-[55px]"><span className="mb-1 block text-[14px] font-medium text-muted">Cost per {l.word}</span><Rupees small className="min-h-12" placeholder="Not entered" value={cost[l.id]} bad={bad(cost[l.id])} onChange={(e) => (setCost({ ...cost, [l.id]: e.target.value }), setSaved(false))} /></label>}
           </div>
         ))}
       </div>
-      {saved && !changed.length && <p role="status" className="good">Cost saved</p>}
+      {saved && !changed.length && <Note kind="good" role="status">Cost saved</Note>}
       <Problem error={error} />
-      {owner && ok && <div className="flex flex-wrap gap-3">
+      {owner && ok && <div className="flex flex-wrap gap-2.5 max-md:flex-col">
         <button type="button" className="btn btn-main" disabled={busy || !changed.length || Object.values(cost).some(bad)} onClick={() => run(async () => (await call("saveCosts", { purchaseId: id, costs: changed.map((l) => ({ itemId: l.id, cost: read(cost[l.id]) })) }), setSaved(true), router.refresh()))}>{busy ? "Saving" : "Save cost"}</button>
-        <button type="button" className="btn btn-bad" onClick={() => setCancel(true)}>Cancel this entry</button>
+        <button type="button" className="btn btn-big btn-bad" onClick={() => setCancel(true)}>Cancel this entry</button>
       </div>}
       {cancel && <ReasonDialog title="Cancel these goods?" button="Cancel the entry" reasons={["Entered twice", "Wrong items", "Sent back"]} onClose={() => setCancel(false)} note={<p>The counts are taken out of the stock again.</p>}
         onSave={async (reason) => (await call("cancelGoodsIn", { id, reason }), setCancel(false), router.refresh())} />}

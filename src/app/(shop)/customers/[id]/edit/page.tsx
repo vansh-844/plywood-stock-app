@@ -15,7 +15,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]/edit">
   if (!a) notFound();
   const c = a.customer;
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4"><Head title="Change customer" back={`/customers/${id}`} />
+    <div className="page max-w-[640px]"><Head title="Change customer" back={`/customers/${id}`} />
       <EditCustomer owner={owner} shopState={s.stateCode} start={{ id, name: c.name, phone: c.phone, address: c.address, gstin: c.gstin ?? "", stateCode: c.stateCode ?? "", creditLimit: c.creditLimit, opening: c.opening }} />
     </div>
   );

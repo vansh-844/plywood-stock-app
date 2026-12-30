@@ -4,7 +4,7 @@ import { useState } from "react";
 import { STATES } from "@/lib/gst";
 import { parseRupees, toInput } from "@/lib/money";
 import type { Shop } from "@/server/queries";
-import { Field, Problem } from "@/ui/bits";
+import { Field, Note, Problem } from "@/ui/bits";
 import { call, useCall } from "@/ui/call";
 import { Num, Rupees } from "@/ui/fields";
 
@@ -16,7 +16,7 @@ export function ShopForm({ shop }: { shop: Shop }) {
   const limit = parseRupees(v.limit || "0");
   const days = !v.days.trim() ? null : /^[1-9]\d{0,2}$/.test(v.days.trim()) ? Number(v.days) : undefined;
   return (
-    <form className="card space-y-4" onSubmit={(e) => (e.preventDefault(), run(async () => {
+    <form className="page" onSubmit={(e) => (e.preventDefault(), run(async () => {
       await call("saveShop", { name: v.name, address: v.address, phone: v.phone, gstin: v.gstin, stateCode: v.stateCode, billPrefix: v.billPrefix, billFooter: v.billFooter, defaultCreditLimit: limit!, maxDueDays: days });
       setSaved(true);
       router.refresh();
@@ -33,8 +33,8 @@ export function ShopForm({ shop }: { shop: Shop }) {
       </div>
       <Field label="Line at the end of every bill" hint="Like your return rule or bank details"><textarea className="field" rows={3} maxLength={500} value={v.billFooter} onChange={set("billFooter")} /></Field>
       <Problem error={error} />
-      {saved && <p role="status" className="good">Saved. New bills use this.</p>}
-      <button className="btn btn-main" disabled={busy || limit === null || days === undefined}>{busy ? "Saving" : "Save"}</button>
+      {saved && <Note kind="good" role="status">Saved. New bills use this.</Note>}
+      <div className="bar"><button className="btn btn-main" disabled={busy || limit === null || days === undefined}>{busy ? "Saving" : "Save"}</button></div>
     </form>
   );
 }

@@ -7,5 +7,5 @@ import { ShopForm } from "./shop-form";
 export const metadata: Metadata = { title: "Shop details" };
 
 export default async function Page() {
-  return <div className="mx-auto w-full max-w-xl space-y-4"><Head title="Shop details" back="/settings" /><ShopForm shop={await read(shop, { owner: true })} /></div>;
+  return <div className="page max-w-[680px]"><Head title="Shop details" back="/settings" /><ShopForm shop={await read(shop, { owner: true })} /></div>;
 }

@@ -1,6 +1,7 @@
 "use client";
 import type { ComponentProps } from "react";
 import { METHOD_NAME, METHODS, type Method } from "@/lib/labels";
+import { Icon } from "./icons";
 
 /** A box for numbers. Text type, because number boxes change by accident when someone scrolls. */
 export function Num({ bad, className, ...p }: ComponentProps<"input"> & { bad?: boolean }) {
@@ -8,24 +9,36 @@ export function Num({ bad, className, ...p }: ComponentProps<"input"> & { bad?: 
 }
 
 /** Rupees, with the sign inside the box. */
-export function Rupees({ className, ...p }: ComponentProps<typeof Num>) {
+export function Rupees({ className, small, ...p }: ComponentProps<typeof Num> & { small?: boolean }) {
   return (
     <span className="relative block">
-      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-muted">₹</span>
-      <Num {...p} className={`pl-8 ${className ?? ""}`} />
+      <Num {...p} className={`${small ? "field-small pl-6" : "pl-8"} ${className ?? ""}`} />
+      <span aria-hidden className={`pointer-events-none absolute inset-y-0 grid place-items-center font-semibold text-muted ${small ? "left-2.5" : "left-3.5"}`}>₹</span>
     </span>
   );
 }
 
 /** A discount in rupees or percent. */
-export function Discount({ value, pct, onChange, label, bad, onKeyDown }: {
-  value: string; pct: boolean; onChange: (v: { discount: string; pct: boolean }) => void; label: string; bad?: boolean; onKeyDown?: ComponentProps<"input">["onKeyDown"];
+export function Discount({ value, pct, onChange, label, bad, small, onKeyDown }: {
+  value: string; pct: boolean; onChange: (v: { discount: string; pct: boolean }) => void; label: string; bad?: boolean; small?: boolean; onKeyDown?: ComponentProps<"input">["onKeyDown"];
 }) {
   return (
     <span className="flex">
-      <Num aria-label={label} bad={bad} value={value} placeholder="0" onKeyDown={onKeyDown} onChange={(e) => onChange({ discount: e.target.value, pct })} className="min-w-0 rounded-r-none" />
+      <Num aria-label={label} bad={bad} value={value} placeholder="0" onKeyDown={onKeyDown} onChange={(e) => onChange({ discount: e.target.value, pct })} className={`min-w-0 rounded-r-none ${small ? "field-small" : ""}`} />
       <button type="button" onClick={() => onChange({ discount: value, pct: !pct })} aria-label={`${label} is in ${pct ? "percent" : "rupees"}. Change to ${pct ? "rupees" : "percent"}`}
-        className="w-12 shrink-0 rounded-r-[10px] border border-l-0 border-edge bg-page font-semibold hover:bg-blue-light">{pct ? "%" : "₹"}</button>
+        className="w-11 shrink-0 rounded-r-xl bg-soft2 font-bold hover:bg-edge">{pct ? "%" : "₹"}</button>
+    </span>
+  );
+}
+
+/** A count with minus and plus. `label` names the box, `item` the buttons when several stand under each other. */
+export function Stepper({ label, item, small, onStep, ...p }: Omit<ComponentProps<typeof Num>, "aria-label"> & { label: string; item?: string; small?: boolean; onStep: (by: number) => void }) {
+  const button = `inline-flex shrink-0 items-center justify-center rounded-[14px] bg-soft2 hover:bg-edge ${small ? "size-12" : "size-14"}`, of = item ? ` ${item}` : "";
+  return (
+    <span className="flex items-center gap-2">
+      <button type="button" className={button} onClick={() => onStep(-1)} aria-label={`One less${of}`}><Icon name="minus" size={21} weight={2.1} /></button>
+      <Num aria-label={label} {...p} className={`text-center font-bold ${small ? "w-[74px] min-h-12 px-1.5 text-lg" : "min-h-14 flex-1 text-[22px]"}`} />
+      <button type="button" className={button} onClick={() => onStep(1)} aria-label={`One more${of}`}><Icon name="plus" size={21} weight={2.1} /></button>
     </span>
   );
 }
