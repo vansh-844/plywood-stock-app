@@ -466,6 +466,7 @@ test("a purchase with rates and GST, paid in part, then some of it sent back", a
   await expect(page.getByRole("heading", { name: "Purchase return PR/26-27/1 is saved" })).toBeVisible();
   await page.goto("/purchase-returns");
   await page.getByRole("link", { name: /PR\/26-27\/1/ }).click();
+  await expect(page.getByRole("heading", { name: "Purchase return PR/26-27/1" })).toBeVisible(); // the list has a link with the same name
   await page.getByRole("link", { name: "Yamuna Timber Traders" }).click();
   await expect(page.getByTestId("balance")).toHaveText("₹38,822"); // 32,450 + 10,620 - 4,248
   await openItem(page, "Fevicol SH 5 kg");
