@@ -38,7 +38,7 @@ const CHECKS: Record<string, string> = {
   "direct payment or balance change differs from a party's account": adjusted("customer"),
   "direct payment or balance change differs from a supplier's account": adjusted("supplier"),
   "returns are worth more than the bill":
-    "select b.id from bills b join credit_notes n on n.bill_id = b.id group by b.id having sum(n.total) > b.total - b.freight - b.other_charge",
+    "select b.id from bills b join credit_notes n on n.bill_id = b.id group by b.id having sum(n.total) > case when b.freight + b.other_charge = 0 then b.total else least(b.total, (b.taxable + b.cgst + b.sgst + b.igst + 50) / 100 * 100) end",
 };
 
 export async function checkBooks(tx: Tx): Promise<string[]> {

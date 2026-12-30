@@ -472,3 +472,159 @@ test("a purchase with rates and GST, paid in part, then some of it sent back", a
   await openItem(page, "Fevicol SH 5 kg");
   await expect(page.getByText("15 tubs").first()).toBeVisible();
 });
+
+test("freight and another charge on a bill, the balance on it, and a return that leaves them", async ({ page }) => {
+  await owner(page, 28);
+  await newBill(page, "Wholesale");
+  await add(page, "kabza", 10); // 531 with GST
+  await pickCustomer(page, "ramesh con");
+  await page.getByText("Freight and other charges").click();
+  await page.getByLabel("Freight").fill("250");
+  await page.getByLabel("Other charge").fill("100");
+  await expect(page.getByTestId("total")).toHaveText("₹881");
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+  await expect(page.getByText("₹881 goes on credit. Ramesh Contractor will owe ₹14,458")).toBeVisible();
+  await page.getByRole("button", { name: /Save bill/ }).click();
+  await expect(page.getByText("Write what the other charge is for")).toBeVisible();
+  await page.getByLabel("What for").fill("Loading");
+  await page.reload(); // kept like the rest of the bill
+  await expect(page.getByLabel("Freight")).toHaveValue("250");
+  await page.getByRole("button", { name: "Save bill, ₹881" }).click();
+  await page.getByRole("link", { name: "Open this bill" }).click();
+  await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
+  const bill = page.url();
+  await expect(page.getByRole("main")).toContainText(/Freight\s*250.00\s*Loading\s*100.00/);
+  const balance = page.getByRole("region", { name: "Balance printed on the bill" });
+  await expect(balance).toContainText(/Before this bill\s*₹13,577\s*After it\s*₹14,458\s*Last payment\s*₹5,000/);
+  const pdf = await page.request.get(`/api/files/bill/${bill.split("/").pop()}`);
+  expect([pdf.status(), pdf.headers()["content-type"]]).toEqual([200, "application/pdf"]);
+
+  await page.getByRole("link", { name: "Return items" }).click();
+  await expect(page.getByText("₹350 for freight and other charges on this bill is not given back.")).toBeVisible();
+  await page.getByLabel(/How many SS hinge/).fill("10");
+  await page.getByRole("button", { name: "Save return, ₹531" }).click();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+  await openCustomer(page, "Ramesh Contractor");
+  await expect(page.getByTestId("balance")).toHaveText("₹13,927");
+  await page.goto(bill);
+  await expect(balance).toContainText("₹14,458"); // as it was when it was saved
+});
+
+test("a bill kept in the browser from before there was freight still opens and saves", async ({ page }) => {
+  await owner(page, 29);
+  await newBill(page);
+  await add(page, "kabza", 1);
+  await expect(page.getByTestId("total")).toHaveText("₹53");
+  const changed = await page.evaluate(() => {
+    let n = 0;
+    for (const k of Object.keys(localStorage)) {
+      const text = localStorage.getItem(k)!;
+      const strip = (x: unknown): void => { if (x && typeof x === "object") { if ("freight" in x) { delete (x as { freight?: string }).freight; delete (x as { other?: object }).other; n++; } Object.values(x).forEach(strip); } };
+      try { const v = JSON.parse(text); strip(v); localStorage.setItem(k, JSON.stringify(v)); } catch { /* not ours */ }
+    }
+    return n;
+  });
+  expect(changed).toBe(1);
+  await page.reload();
+  await expect(page.getByTestId("total")).toHaveText("₹53");
+  await page.getByRole("button", { name: "Cash" }).click();
+  await page.getByRole("button", { name: "Save bill, ₹53" }).click();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+
+  // The next bill for a party shows what they paid last, and uses it with one press
+  await newBill(page, "Wholesale");
+  await add(page, "kabza", 10);
+  const price = page.getByRole("textbox", { name: "Price of SS hinge 4 inch" });
+  await expect(page.getByText(/Last time they paid|Same price as last time/)).toHaveCount(0); // no party yet
+  await pickCustomer(page, "imran");
+  await expect(page.getByText(/^Same price as last time/).filter({ visible: true })).toBeVisible(); // 45, in the demo data
+  await price.fill("43");
+  await expect(page.getByText(/^Last time they paid ₹45/).filter({ visible: true })).toBeVisible();
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+  await page.getByRole("button", { name: "Save bill, ₹507" }).click();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+  await newBill(page, "Wholesale");
+  await add(page, "kabza", 10);
+  await pickCustomer(page, "imran");
+  await expect(page.getByTestId("total")).toHaveText("₹531"); // it never changes the price by itself
+  await page.getByRole("button", { name: "Use ₹43" }).filter({ visible: true }).click();
+  await expect(price).toHaveValue("43");
+  await expect(page.getByTestId("total")).toHaveText("₹507");
+  await expect(page.getByText(/^Same price as last time/).filter({ visible: true })).toBeVisible();
+});
+
+test("a party pays a supplier directly: both balances, not the drawer, and it can be cancelled", async ({ page, browser }) => {
+  await owner(page, 30);
+  await openCustomer(page, "Ramesh Contractor");
+  await page.getByRole("link", { name: "They paid a supplier" }).click();
+  await expect(page.getByRole("combobox", { name: "Party who paid" })).toHaveValue("Ramesh Contractor");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByText("Choose the supplier from the list")).toBeVisible();
+  await page.getByRole("combobox", { name: "Supplier who got it" }).fill("yamuna");
+  await page.getByRole("option", { name: /Yamuna/ }).click();
+  await page.getByLabel("Amount").fill("3577");
+  await page.getByLabel("Note").fill("For the Dwarka site");
+  await expect(page.getByText("Owes ₹13,577, then owes ₹10,000")).toBeVisible();
+  await expect(page.getByText("Shop owes them ₹32,450, then shop owes them ₹28,873")).toBeVisible();
+  await page.getByRole("button", { name: "Save, ₹3,577" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved. Ramesh Contractor paid ₹3,577 to Yamuna Timber Traders.");
+  const row = page.getByLabel("Saved direct payments").locator(".row", { hasText: "For the Dwarka site" });
+  await expect(row).toContainText("₹3,577");
+  await page.goto("/today");
+  await expect(page.getByTestId("drawer")).toHaveText("₹5,543"); // 543 sale + 5,000 dues, as before
+  await expect(page.getByText(/₹3,577 paid by parties directly to suppliers/)).toBeVisible();
+  await openCustomer(page, "Ramesh Contractor");
+  await expect(page.getByTestId("balance")).toHaveText("₹10,000");
+  await expect(page.getByText("Paid directly to Yamuna Timber Traders")).toBeVisible();
+
+  await page.goto("/payments?direct=1");
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Wrong person" }).click();
+  await page.getByRole("button", { name: "Cancel this entry" }).click();
+  await expect(row).toContainText("Cancelled. Wrong person");
+  await row.getByRole("link", { name: "Yamuna Timber Traders" }).click();
+  await expect(page.getByTestId("balance")).toHaveText("₹32,450");
+  await expect(page.getByText("Direct payment by Ramesh Contractor cancelled")).toBeVisible();
+
+  const { url, id } = { url: page.url(), id: page.url().split("/").pop() };
+  await worker(page);
+  await page.goto(`/payments?direct=1&supplier=${id}`);
+  await expect(page.getByRole("link", { name: "Party paid supplier" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Supplier who got it" })).toHaveCount(0);
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Yamuna Timber Traders", level: 1 })).toBeVisible();
+  for (const name of ["Change the balance", "A party paid them"]) await expect(page.getByText(name)).toHaveCount(0);
+  const stranger = await (await browser.newContext()).newPage();
+  expect(await (await stranger.request.get(`http://localhost:3100/api/last-prices/${id}`)).json()).toEqual({}); // not signed in
+  await stranger.context().close();
+});
+
+test("the owner changes a party's and a supplier's balance without money, and takes it back", async ({ page }) => {
+  await owner(page, 31);
+  await openCustomer(page, "Ramesh Contractor");
+  await page.getByRole("button", { name: "Change the balance" }).click();
+  const box = page.getByRole("dialog"), save = box.getByRole("button", { name: "Save the change" });
+  await expect(save).toBeDisabled();
+  await box.getByLabel("By how much").fill("577");
+  await box.getByRole("button", { name: "Small difference" }).click();
+  await expect(box).toContainText("They owe ₹13,577 now. After this: They owe ₹13,000");
+  await save.click();
+  await expect(page.getByTestId("balance")).toHaveText("₹13,000");
+  const entry = page.locator(".row", { hasText: "Balance changed" });
+  await expect(entry).toContainText("Small difference");
+  await entry.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Wrong amount" }).click();
+  await page.getByRole("button", { name: "Cancel this entry" }).click();
+  await expect(page.getByTestId("balance")).toHaveText("₹13,577");
+  await expect(page.getByText("Balance change cancelled")).toBeVisible();
+
+  await page.goto("/customers?show=suppliers");
+  await page.getByRole("link", { name: /Yamuna/ }).click();
+  await page.getByRole("button", { name: "Change the balance" }).click();
+  await box.getByRole("button", { name: "The shop owes more" }).click();
+  await box.getByLabel("By how much").fill("50");
+  await box.getByLabel("Why").fill("Tempo they paid for");
+  await expect(box).toContainText("After this: The shop owes them ₹32,500");
+  await save.click();
+  await expect(page.getByTestId("balance")).toHaveText("₹32,500");
+});

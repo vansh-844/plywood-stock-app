@@ -229,7 +229,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, u
                         {item?.unit === "sqft" ? <button type="button" onClick={open} className="block py-0.5 text-left text-[14.5px] leading-snug text-muted underline underline-offset-[3px]">{facts || "Choose the size"}{cutNote && `. ${cutNote}`}</button>
                           : <span className="hint block">{item && `per ${rateUnit(item.unit, item.word)}`}</span>}
                         {note}
-                        <LastPaid last={last} rate={l.rate} today={today} onUse={() => setLine(key, { rate: toInput(last!.rate) })} />
+                        <LastPaid last={last} rate={l.rate} today={today} onUse={() => setLine(key, { rate: toInput(last!.rate) || "0" })} />
                       </span>
                     </span>
                     <Num id={`qty-${key}`} aria-label={`Count of ${item?.name}`} bad={!!bad && !l.qty} value={l.line.qty} onChange={(e) => setLine(key, { qty: e.target.value })} className="field-small text-center"

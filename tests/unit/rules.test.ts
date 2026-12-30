@@ -115,6 +115,32 @@ describe("bill totals", () => {
     expect([none.cgst, none.total, none.lines[0].gstBp]).toEqual([0, 10000, 0]);
     expect([rateOf(100000, 7000), rateOf(0, 0)]).toEqual([700, 0]);
   });
+  it("adds freight and other charges after GST, inside the rounding", () => {
+    const go = (rate: number, charges: number, more = {}) => calcBill({ lines: [each({ rate, qty: 10 })], billDiscount: 0, interState: false, charges, ...more });
+    const plain = go(4500, 0), b = go(4500, 25_025);
+    expect([plain.total, plain.charges, plain.roundOff]).toEqual([531_00, 0, 0]);
+    expect([b.taxable, b.cgst, b.sgst, b.igst]).toEqual([450_00, 40_50, 40_50, 0]); // no GST on it
+    expect([b.charges, b.total, b.roundOff]).toEqual([250_25, 781_00, -25]);
+    expect(go(4500, 50).total).toBe(532_00); // halves go up
+    expect(go(4500, 49).total).toBe(531_00);
+    expect(b.discountBp).toBe(0); // a charge neither hides nor makes a lower price
+    expect(calcBill({ lines: [each({ rate: 5000, listRate: 10000 })], billDiscount: 0, interState: false, charges: 1_000_00 }).discountBp).toBe(5000);
+    expect(go(4500, 100, { interState: true })).toMatchObject({ igst: 81_00, total: 532_00 });
+    expect(go(4500, 100, { gst: { mode: "none", value: 0 } }).total).toBe(451_00);
+    expect(go(0, 200_00).total).toBe(200_00);
+    expect(calcBill({ lines: [each()], billDiscount: 0, interState: false }).charges).toBe(0);
+  });
+  it("always adds up with charges too", () => {
+    let s = 11;
+    const r = (n: number) => (s = (s * 48271) % 2147483647) % n;
+    for (let k = 0; k < 300; k++) {
+      const charges = r(9_999_999), b = calcBill({ lines: Array.from({ length: 1 + r(4) }, () => each({ rate: r(99999), qty: 1 + r(50) })), billDiscount: 0, interState: !!r(2), charges });
+      expect(b.taxable + b.cgst + b.sgst + b.igst + b.charges + b.roundOff).toBe(b.total);
+      expect(b.charges).toBe(charges);
+      expect(Math.abs(b.roundOff)).toBeLessThanOrEqual(50);
+      expect(b.total % 100).toBe(0);
+    }
+  });
   it("adds up a purchase", () => {
     const p = calcPurchase([{ qty: 2.5, cost: 101 }, { qty: 1, cost: null }, { qty: 3, cost: 33333 }], { mode: "percent", value: 1800 });
     expect([p.lines.map((l) => l.taxable), p.taxable, p.gst, p.total]).toEqual([[253, 0, 99999], 100252, 18046, 118300]);

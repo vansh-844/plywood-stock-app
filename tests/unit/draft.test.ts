@@ -41,6 +41,35 @@ describe("a bill while it is typed", () => {
     expect(d).toMatchObject({ requestId: "x", customerId: "c", saleType: null, gst: { mode: "item" } });
     expect(JSON.stringify(d)).not.toContain("discount");
   });
+  it("adds freight and one other charge, and sends both", () => {
+    const go = (more: Partial<Draft>) => { const d = draft({ lines: [sheet("1")], ...more }); return [d, workOut(d, items, false)] as const; }; // 4,153.60
+    const [d, w] = go({ freight: "250.50", other: { amount: "1,00", what: "Loading" } });
+    expect(w).toMatchObject({ freight: 250_50, other: 100_00, chargeProblem: "", ready: true, bill: { charges: 350_50, total: 4_504_00, roundOff: -10 } });
+    expect(toBill(d, w, null)).toMatchObject({ freight: 250_50, other: { amount: 100_00, what: "Loading" } });
+    // "The rest" and the change count it too
+    expect(go({ freight: "100", pay: [{ method: "upi", amount: "", note: "" }] })[1]).toMatchObject({ paid: 4_254_00, credit: 0 });
+    expect(go({ freight: "100", pay: [{ method: "cash", amount: "4300", note: "" }] })[1]).toMatchObject({ change: 46_00 });
+    const [none, x] = go({ freight: " ", other: { amount: "0", what: "Left over" } });
+    expect(x).toMatchObject({ freight: 0, other: 0, ready: true, bill: { total: 4_154_00 } });
+    expect(toBill(none, x, null)).toMatchObject({ freight: 0, other: { amount: 0, what: "" } });
+  });
+  it("names what is wrong with a charge, and is not ready until it is right", () => {
+    const go = (more: Partial<Draft>) => workOut(draft({ lines: [sheet("1")], ...more }), items, false);
+    for (const freight of ["abc", "-5", "1.234", "."]) expect(go({ freight }), freight).toMatchObject({ ready: false, chargeProblem: "Check the freight or other charge", bill: { total: 4_154_00 } });
+    expect(go({ other: { amount: "x", what: "Loading" } }).chargeProblem).toBe("Check the freight or other charge");
+    for (const what of ["", "  "]) expect(go({ other: { amount: "50", what } })).toMatchObject({ ready: false, chargeProblem: "Write what the other charge is for" });
+    expect(go({ other: { amount: "", what: "Loading" } })).toMatchObject({ ready: true, chargeProblem: "" });
+  });
+  it("opens a bill kept from before there was freight", () => {
+    const { freight, other, ...old } = draft({ saleType: "wholesale", lines: [sheet("1")] });
+    expect([freight, other]).toEqual(["", { amount: "", what: "" }]);
+    const d = readDraft(JSON.parse(JSON.stringify(old)), "new"), w = workOut(d, items, false);
+    expect(d).toMatchObject({ requestId: "r", freight: "", other: { amount: "", what: "" } });
+    expect(w).toMatchObject({ ready: true, freight: 0, other: 0, bill: { total: 4_154_00 } });
+    expect(toBill(d, w, null)).toMatchObject({ freight: 0, other: { amount: 0, what: "" } });
+    const kept = draft({ freight: "20", other: { amount: "5", what: "Loading" } });
+    expect(readDraft(JSON.parse(JSON.stringify(kept)), "new")).toMatchObject({ freight: "20", other: { amount: "5", what: "Loading" } });
+  });
   it("sends the kind of sale, the date and the delivery", () => {
     const d = draft({ saleType: "wholesale", date: "", lines: [sheet("1")], delivery: { date: "", at: "Site", driverId: null, vehicle: "" } });
     expect(toBill(d, workOut(d, items, false), null)).toMatchObject({ saleType: "wholesale", billDate: null, gst: { mode: "item", value: 0 }, delivery: { date: null, at: "Site" } });

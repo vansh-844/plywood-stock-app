@@ -89,13 +89,14 @@ function table(d: Doc, cols: Col[], rows: (string | [string, string])[][], bold:
 }
 
 function totals(d: Doc, rows: [string, string][], big: [string, string]) {
-  room(d, rows.length * 13 + 40);
+  const tall = rows.map(([k]) => Math.max(13, d.font("r").fontSize(9).heightOfString(k, { width: 120 }) + 1));
+  room(d, tall.reduce((a, h) => a + h, 0) + 40);
   d.y += 6;
-  for (const [k, v] of rows) {
+  for (const [i, [k, v]] of rows.entries()) {
     const y = d.y;
     d.font("r").fontSize(9).fillColor(SOFT).text(k, 340, y, { width: 120 });
     d.fillColor(INK).text(v, 460, y, { width: R - 463, align: "right" });
-    d.y = y + 13;
+    d.y = y + tall[i];
   }
   const y = d.y + 3;
   d.rect(337, y - 1, R - 337, 23).fill(BAND);

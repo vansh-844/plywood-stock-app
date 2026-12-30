@@ -58,7 +58,7 @@ export function LineEditor({ item, start, isNew, last, today, onSave, onRemove, 
         </div>
         <div>
           <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
-          <LastPaid last={last} rate={w.rate} today={today} onUse={() => set({ rate: toInput(last!.rate) })} />
+          <LastPaid last={last} rate={w.rate} today={today} onUse={() => set({ rate: toInput(last!.rate) || "0" })} />
         </div>
         {tried && w.problem && <Problem>{w.problem}</Problem>}
         <p className="flex items-baseline justify-between gap-3 px-0.5" aria-live="polite">

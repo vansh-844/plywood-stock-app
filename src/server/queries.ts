@@ -158,10 +158,12 @@ export const saleReturns = async (ctx: Ctx, f: Filter) => paged(await ctx.tx.man
     order by n.note_date desc, n.seq desc limit $3 offset $4`, args(f)));
 
 /** The part of history that decides how old dues are. */
-const ENTRY = `e.entry_date as date, e.amount, e.bill_id as "billId", (e.kind in ('payment_cancel', 'adjustment_cancel') and e.amount > 0) as undo`;
+const ENTRY = `e.entry_date as date, e.amount, e.bill_id as "billId", (e.kind = 'payment_cancel' and e.amount > 0) as undo`;
+/** A cancelled direct payment or balance change adds up to nothing, so for the age of dues it never happened. */
+const COUNTS = "not exists (select 1 from adjustments x where x.id = e.adjustment_id and x.status = 'cancelled')";
 
 async function ages(ctx: Ctx, ids: string[]): Promise<(id: string) => Aged> {
-  const entries = await ctx.tx.many<Entry & { id: string }>(`select e.customer_id as id, ${ENTRY} from customer_entries e where e.customer_id = any($1) order by e.entry_date, e.seq`, [ids]);
+  const entries = await ctx.tx.many<Entry & { id: string }>(`select e.customer_id as id, ${ENTRY} from customer_entries e where e.customer_id = any($1) and ${COUNTS} order by e.entry_date, e.seq`, [ids]);
   const by = Map.groupBy(entries, (e) => e.id);
   return (id) => ageDues(by.get(id) ?? [], ctx.today);
 }
@@ -193,7 +195,7 @@ export async function account(ctx: Ctx, id: string) {
        from customer_entries e join users u on u.id = e.user_id left join bills b on b.id = e.bill_id left join payments p on p.id = e.payment_id left join credit_notes n on n.id = e.credit_note_id
        left join adjustments a on a.id = e.adjustment_id left join suppliers s on s.id = a.supplier_id
       where e.customer_id = $1 order by e.entry_date, e.seq`, [id]);
-  const entries = await ctx.tx.many<Entry>(`select ${ENTRY} from customer_entries e where e.customer_id = $1 order by e.entry_date, e.seq`, [id]);
+  const entries = await ctx.tx.many<Entry>(`select ${ENTRY} from customer_entries e where e.customer_id = $1 and ${COUNTS} order by e.entry_date, e.seq`, [id]);
   const aged = ageDues(entries, ctx.today);
   return { customer: c, rows, aged, due: dueNow(aged.dues, c.paymentDays, ctx.today) };
 }

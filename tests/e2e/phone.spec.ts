@@ -59,6 +59,56 @@ test("a return on a phone, then more cash than the bill gives change", async ({ 
   await expect(page.getByRole("status").getByText("Give back ₹47")).toBeVisible();
 });
 
+test("on a phone: freight on a bill, then the party pays a supplier and their balance is changed", async ({ page }) => {
+  await owner(page, 32);
+  const fits = async (what: string, known: string[] = []) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${what} is too wide`).toBeLessThanOrEqual(0);
+    const { violations } = await new AxeBuilder({ page }).disableRules(known).analyze();
+    expect(violations.map((v) => `${what} ${v.id}: ${v.nodes[0].html.slice(0, 160)}`)).toEqual([]);
+  };
+  await newBill(page, "Wholesale");
+  await page.getByRole("combobox", { name: "Add an item" }).fill("hinge");
+  await matches(page).first().tap();
+  await page.getByRole("button", { name: "Add to bill" }).tap();
+  await page.getByRole("button", { name: /Payment$/ }).tap();
+  await page.getByText("Freight and other charges").tap();
+  await page.getByLabel("Freight").fill("47");
+  await page.getByLabel("Other charge").fill("20");
+  await expect(page.getByTestId("total")).toHaveText("₹120"); // 53 + 67
+  await fits("a bill with freight", ["definition-list"]); // the GST buttons sit inside the list of totals, since before there was freight
+  await page.getByRole("combobox", { name: "Party" }).fill("ramesh con");
+  await page.getByRole("option", { name: /Ramesh Contractor/ }).tap();
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).tap();
+  await page.getByRole("button", { name: /Save bill/ }).tap();
+  await expect(page.getByText("Write what the other charge is for")).toBeVisible();
+  await page.getByLabel("What for").fill("Loading");
+  await page.getByRole("button", { name: "Save bill, ₹120" }).tap();
+  await page.getByRole("link", { name: "Open this bill" }).tap();
+  await expect(page.getByRole("region", { name: "Balance printed on the bill" })).toContainText("₹13,697"); // 13,577 + 120
+  await fits("a saved bill with freight");
+
+  await page.goto("/payments?direct=1");
+  await page.getByRole("combobox", { name: "Party who paid" }).fill("ramesh con");
+  await page.getByRole("option", { name: /Ramesh Contractor/ }).tap();
+  await page.getByRole("combobox", { name: "Supplier who got it" }).fill("yamuna");
+  await page.getByRole("option", { name: /Yamuna/ }).tap();
+  await page.getByLabel("Amount").fill("697");
+  await page.getByRole("button", { name: "Save, ₹697" }).tap();
+  await expect(page.getByRole("status")).toContainText("Ramesh Contractor paid ₹697 to Yamuna Timber Traders");
+  await fits("a saved direct payment");
+
+  await openCustomer(page, "Ramesh Contractor");
+  await expect(page.getByTestId("balance")).toHaveText("₹13,000");
+  await page.getByRole("button", { name: "Change the balance" }).tap();
+  await page.getByRole("button", { name: "They owe more" }).tap();
+  await page.getByLabel("By how much").fill("50");
+  await page.getByRole("button", { name: "Freight" }).tap();
+  await expect(page.getByRole("dialog")).toContainText("After this: They owe ₹13,050");
+  await fits("changing a balance");
+  await page.getByRole("button", { name: "Save the change" }).tap();
+  await expect(page.getByTestId("balance")).toHaveText("₹13,050");
+});
+
 /** Every page opens without errors, fits a phone, and has no accessibility faults a machine can find. */
 test("every page fits the phone and is accessible", async ({ page }) => {
   test.setTimeout(120_000);
@@ -91,7 +141,7 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   await page.getByRole("button", { name: /^Save return/ }).tap();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
   const saleReturn = await first("/returns", "/returns"), purchaseReturn = await first("/purchase-returns", "/purchase-returns");
-  for (const path of ["/", "/?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", supplier, "/stock", "/stock/new", item, `${item}/edit`,
+  for (const path of ["/", "/?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", "/payments?direct=1", `/payments?direct=1&customer=${customer.split("/").pop()}&supplier=${supplier.split("/").pop()}`, supplier, "/stock", "/stock/new", item, `${item}/edit`,
     "/purchases", "/purchases/new", purchase, `${purchase}/return`, "/purchase-returns", purchaseReturn,
     "/today", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
 

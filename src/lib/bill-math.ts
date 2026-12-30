@@ -156,6 +156,10 @@ export function calcBill(input: { lines: LineInput[]; billDiscount: number; inte
   return { lines, ...t, charges, roundOff: total - exact - charges, total, discountBp };
 }
 
+/** The most that can come back on a bill: the goods and their GST in whole rupees. Freight and other charges stay paid. */
+export const goodsOf = (b: { total: number; charges: number; taxable: number; cgst: number; sgst: number; igst: number }) =>
+  (b.charges ? Math.min(b.total, toRupee(b.taxable + b.cgst + b.sgst + b.igst)) : b.total);
+
 /** Value of returning `qty` more when `before` already came back. A full return adds up exactly. */
 export function returnShare(amount: number, sold: number, before: number, qty: number): number {
   const upTo = (q: number) => Number(divRound(BigInt(amount) * thousandths(q), thousandths(sold)));

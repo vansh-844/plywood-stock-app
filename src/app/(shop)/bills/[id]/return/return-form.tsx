@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { returnShare, toRupee } from "@/lib/bill-math";
+import { goodsOf, returnShare, toRupee } from "@/lib/bill-math";
 import { count, sizeText, type Method } from "@/lib/labels";
 import { inr, parseQty } from "@/lib/money";
 import type { Bill } from "@/server/queries";
@@ -29,7 +29,7 @@ export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: numb
     return { l, text, n: n ?? 0, max, bad, value };
   });
   const back = lines.filter((x) => x.n > 0), all = lines.every((x) => x.n === x.max);
-  const charges = bill.freight + bill.otherCharge, goods = bill.total - charges;
+  const charges = bill.freight + bill.otherCharge, goods = goodsOf({ ...bill, charges });
   const total = all ? goods - given : Math.min(toRupee(lines.reduce((a, x) => a + x.value, 0)), goods - given);
   const cut = back.some((x) => x.l.cut);
 

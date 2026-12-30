@@ -64,6 +64,17 @@ describe("one business never sees another", () => {
       () => a.owner("saveDelivery", { billId: bill.id, delivery: {} }),
       () => sell(a.owner, { customerId: a.ramesh, lines: [a.hinges(1)], delivery: { driverId: driver.id } }),
     );
+    const { id: direct } = await b.owner("saveDirect", { requestId: uuid(), customerId: b.ramesh, supplierId: supplier.id, amount: 1, day: today() });
+    await b.owner("cancelAdjustment", { id: direct, reason: "Only to try" });
+    const { id: change } = await b.owner("changeBalance", { requestId: uuid(), customerId: b.haryana, amount: 1, day: today(), reason: "Freight" });
+    const [mine] = [(await a.owner("saveSupplier", { name: "Ours" })).id];
+    tries.push(
+      () => a.owner("saveDirect", { requestId: uuid(), customerId: b.ramesh, supplierId: mine, amount: 1, day: today() }),
+      () => a.owner("saveDirect", { requestId: uuid(), customerId: a.ramesh, supplierId: supplier.id, amount: 1, day: today() }),
+      () => a.owner("changeBalance", { requestId: uuid(), customerId: b.ramesh, amount: 1, day: today(), reason: "Not mine" }),
+      () => a.owner("changeBalance", { requestId: uuid(), supplierId: supplier.id, amount: 1, day: today(), reason: "Not mine" }),
+      () => a.owner("cancelAdjustment", { id: change, reason: "Not mine" }),
+    );
     for (const [i, t] of tries.entries()) await expect(t(), `try ${i}`).rejects.toThrow();
     expect(await b.owes(b.ramesh)).toBe(5300 - 100);
     expect(await b.stock(b.hinge.items[0])).toBe(99);
@@ -81,7 +92,7 @@ describe("history cannot be rewritten by the app", () => {
     "delete from bills", "update bills set total = 0", "update bill_items set qty = 1", "delete from payments", "update payments set amount = 1",
     "update stock_movements set delta = 1", "delete from stock_movements", "update customer_entries set amount = 1", "delete from customer_entries",
     "update change_log set summary = ''", "delete from change_log", "update stock_items set qty = 5", "update customers set balance = 0",
-    "update credit_notes set total = 0", "update supplier_entries set amount = 1", "delete from supplier_entries", "update suppliers set balance = 0", "update purchase_returns set total = 0", "delete from purchase_returns", "update bills set sale_type = 'retail'", "delete from counters", "select * from schema_migrations", "update users set role = 'owner'", "update businesses set active = false",
+    "update credit_notes set total = 0", "update supplier_entries set amount = 1", "delete from supplier_entries", "update suppliers set balance = 0", "update purchase_returns set total = 0", "delete from purchase_returns", "update bills set sale_type = 'retail'", "delete from counters", "update bills set freight = 0", "update bills set other_charge = 0", "update bills set balance_before = 0", "update bills set last_paid = 1", "update adjustments set amount = 1", "update adjustments set day = now()", "update adjustments set customer_id = null", "delete from adjustments", "select * from schema_migrations", "update users set role = 'owner'", "update businesses set active = false",
   ])("%s", async (sql) => {
     await expect(a.db(sql)).rejects.toThrow(/permission denied/);
   });

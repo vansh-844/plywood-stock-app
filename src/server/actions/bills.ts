@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { overLimit } from "@/lib/block";
-import { calcBill, returnShare, toRupee, type LineInput } from "@/lib/bill-math";
+import { calcBill, goodsOf, returnShare, toRupee, type LineInput } from "@/lib/bill-math";
 import { fullDay } from "@/lib/dates";
 import { NAME_NEEDED_FROM } from "@/lib/gst";
 import { count, METHOD_NAME, pct, sizeText } from "@/lib/labels";
@@ -376,7 +376,7 @@ export const returnItems = action({
     const t = { taxable: add("taxable"), cgst: add("cgst"), sgst: add("sgst"), igst: add("igst") };
     const exact = t.taxable + t.cgst + t.sgst + t.igst;
     // The last return takes whatever is left of the goods, so returns never add up to more or less than them. Freight and other charges stay paid
-    const goods = b.total - b.freight - b.other_charge;
+    const goods = goodsOf({ total: b.total, charges: b.freight + b.other_charge, taxable: b.taxable, cgst: b.cgst, sgst: b.sgst, igst: b.igst });
     const { given } = await tx.one("select coalesce(sum(total), 0) as given from credit_notes where bill_id = $1", [b.id]);
     const all = sold.every((s) => Math.abs(s.qty - s.back - (want.get(s.id) ?? 0)) < 1e-9);
     const total = all ? goods - given : Math.min(toRupee(exact), goods - given);
