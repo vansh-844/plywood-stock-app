@@ -55,9 +55,9 @@ The owner's Today page warns when the last backup is over 7 days old, and Settin
 
 Two names: one for owners and workers, one for the super admin. They are settings of the service (`SHOP_HOST`, `ADMIN_HOST`), not in the code. `src/lib/hosts.ts` has the rules.
 
-The domain is at Cloudflare. `ops/cloudflare/worker.js`, a small Cloudflare Worker, stands at both names and passes each visit to Cloud Run. Cloud Run's own domain mapping is not offered in Mumbai. The free plan allows 100,000 requests a day. An open screen asks for its number three times a minute, so ten devices open for twelve hours use about 22,000. Past the limit, Cloudflare shows an error until midnight UTC.
+The domain can be bought anywhere, but its nameservers must be Cloudflare's. If a website or email already uses the domain, copy its DNS records to Cloudflare **before** changing the nameservers, or it stops. `ops/cloudflare/worker.js`, a small Cloudflare Worker, stands at both names and passes each visit to Cloud Run. Cloud Run's own domain mapping is not offered in Mumbai. The free plan allows 100,000 requests a day. An open screen asks for its number three times a minute, so ten devices open for twelve hours use about 22,000. Past the limit, Cloudflare shows an error until midnight UTC.
 
-1. `npx wrangler@4.177.0 login`, by the person whose Cloudflare account has the domain. It opens the browser. This part needs Node.
+1. `npx wrangler@4.177.0 login`, by the person whose Cloudflare account has the domain. It opens the browser. This part needs Node. Without it, the same can be done by hand in the Cloudflare dashboard, as the first time: a Worker named `shop-app` with that code, a variable `APP_HOST` with Cloud Run's name, both names under Domains, and its workers.dev address off.
 2. `./ops/cloud.sh domain …`. Nothing changes for anyone yet: the old address and both new ones show everything.
 3. Try both names. Then `./ops/cloud.sh addresses …`, when the shop is not busy. **Everyone signs in again, and each worker's phone or laptop is added again**, because a sign-in belongs to one address.
 
