@@ -23,7 +23,7 @@ export default defineConfig({
   globalTeardown: "./tests/e2e/teardown.ts",
   use: { baseURL: "http://localhost:3100", locale: "en-IN", timezoneId: "Asia/Kolkata", screenshot: "only-on-failure", trace: "retain-on-failure", launchOptions },
   projects: [
-    { name: "laptop", testMatch: /(laptop|admin|addresses)\.spec/, use: { viewport: { width: 1280, height: 800 } } },
+    { name: "laptop", testMatch: /(laptop|admin|addresses|loading)\.spec/, use: { viewport: { width: 1280, height: 800 } } },
     { name: "phone", testMatch: /phone\.spec/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 780 }, launchOptions } },
   ],
   webServer: [{

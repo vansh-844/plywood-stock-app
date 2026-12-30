@@ -22,6 +22,7 @@ import { CustomerForm, owesText, PersonPicker, PinBox } from "@/ui/people";
 import { DoneView, HeldList, LeaveBox, PayBox, payWords, TakePayment, type Done } from "./boxes";
 import { LastPaid, useLastPrices } from "./last-price";
 import { LineEditor } from "./line-editor";
+import { KINDS } from "./new-bill-bones";
 
 type Props = {
   items: Item[]; customers: Customer[]; drivers: Driver[]; shop: Shop; today: string; held: Held[]; owner: boolean;
@@ -203,7 +204,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, c
         {say && <Note kind="good" role="status">{say}</Note>}
         <Problem error={error} />
         <div role="group" aria-label="Kind of sale" className="grid gap-3 sm:grid-cols-2">
-          {([["retail", "Retail", "A walk-in or a customer", "shop"], ["wholesale", "Wholesale", "A party, by name", "customers"]] as const).map(([t, name, sub, icon], i) => (
+          {KINDS.map(([t, name, sub, icon], i) => (
             <button key={t} type="button" autoFocus={i === 0 && wide()} className="flex min-h-[104px] items-center gap-4 rounded-[20px] bg-soft p-5 text-left [--fill:white] hover:bg-soft2" onClick={() => pickType(t)}>
               <Pic name={icon} size={56} /><span className="min-w-0 flex-1"><span className="title block font-bold">{name}</span><span className="hint block text-[15.5px]">{sub}</span></span><Icon name="next" weight={2.2} />
             </button>

@@ -5,7 +5,7 @@ import { inBusiness } from "@/server/db";
 import { gstFile, gstReport } from "@/server/gst";
 import { billPdf, creditNotePdf, receiptPdf, statementPdf } from "@/server/pdf";
 import * as q from "@/server/queries";
-import { asAdmin, openShop, sell, uuid, type Shop } from "./shop";
+import { asAdmin, openShop, reader, sell, uuid, type Shop } from "./shop";
 
 let s: Shop, registered: string;
 const read = <T>(work: (c: Ctx) => Promise<T>, worker = false) => inBusiness(s.businessId, async (tx) =>
@@ -133,5 +133,38 @@ describe("what people see", () => {
       for (const f of [billPdf(shop, (await q.bill(c, long.id))!), billPdf(shop, (await q.bill(c, plain.id))!), creditNotePdf(shop, (await q.creditNote(c, n.id))!), receiptPdf(shop, (await q.payment(c, p.id))!), statementPdf(shop, a, "2026-01-01", today())])
         expect((await f).subarray(0, 5).toString()).toBe("%PDF-");
     });
+  });
+});
+
+describe("the Stock page, a part at a time", () => {
+  it("gives every item once, finds items further down, and never another shop's", async () => {
+    const mine = await openShop(), other = await openShop(), as = reader(mine);
+    await other.product({ name: "Secret board", opening: 5 });
+    await asAdmin((tx) => tx.many(`with p as (insert into products (business_id, name, unit, word, rate, gst_bp, category)
+      select $1, 'Handle ' || lpad(n::text, 3, '0'), 'each', 'piece', 1000, 1800, case when n % 2 = 0 then 'Handles' else '' end from generate_series(1, 120) n returning id)
+      insert into stock_items (business_id, product_id) select $1, id from p`, [mine.businessId]));
+    const names: string[] = [];
+    for (let more = true, from = 0; more; from = names.length) {
+      const part = await as((c) => q.stockPart(c, { from }));
+      expect(part.rows.length).toBeLessThanOrEqual(50);
+      names.push(...part.rows.map((r) => r.name));
+      more = part.more;
+    }
+    expect(names).toHaveLength(122);
+    expect(new Set(names).size).toBe(122);
+    expect(names).not.toContain("Secret board");
+    expect((await as((c) => q.stockPart(c, { q: "handle 119" }))).rows[0].name).toBe("Handle 119");
+    expect((await as((c) => q.stockPart(c, { q: "secret board" }))).rows).toEqual([]);
+    const kind = await as((c) => q.stockPart(c, { kind: "Handles", from: 50 }));
+    expect([kind.rows.length, kind.more]).toEqual([10, false]);
+    const low = await as((c) => q.stockPart(c, { low: true }));
+    expect(low.rows.map((r) => r.name)).toEqual([]);
+    const cut = await as((c) => q.stockPart(c, { q: "handle", kind: "Handles", from: 50 }));
+    expect([cut.rows.length, cut.more]).toEqual([10, false]);
+  });
+  it("shows what runs low", async () => {
+    const mine = await openShop(), as = reader(mine);
+    await mine.product({ name: "Glue", sizes: [{ opening: 2, lowLevel: 5 }] });
+    expect((await as((c) => q.stockPart(c, { low: true }))).rows.map((r) => r.name)).toEqual(["Glue"]);
   });
 });

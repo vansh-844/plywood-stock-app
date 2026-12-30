@@ -15,3 +15,7 @@ export const rateUnit = (unit: string, word: string) => (unit === "sqft" ? "sq f
 export const pct = (bp: number) => `${bp / 100}%`;
 
 export const phoneText = (p: string) => (/^\d{10}$/.test(p) ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
+
+/** Everything an item can be found by. */
+export const itemText = (i: { name: string; category: string; brand: string; grade: string; dimUnit: string | null; sizes: { length: number | null; width: number | null }[] }) =>
+  [i.name, i.category, i.brand, i.grade, ...i.sizes.map((s) => sizeText(s, i.dimUnit))].join(" ");

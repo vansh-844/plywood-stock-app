@@ -1,21 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { read } from "@/server/auth";
 import { isOwner } from "@/server/context";
-import { catalogue } from "@/server/queries";
-import { Head } from "@/ui/bits";
-import { Icon } from "@/ui/icons";
+import { stockFacts, stockPart } from "@/server/queries";
+import { StockHead } from "../heads";
 import { StockList } from "./stock-list";
 
 export const metadata: Metadata = { title: "Stock" };
 
 export default async function Page({ searchParams }: PageProps<"/stock">) {
-  const p = await searchParams;
-  const { items, owner } = await read(async (ctx) => ({ items: await catalogue(ctx), owner: isOwner(ctx) }));
-  return (
-    <>
-      <Head title="Stock">{owner && <Link className="btn btn-big" href="/stock/new"><Icon name="plus" size={19} />New item</Link>}<Link className="btn btn-main" href="/purchases/new"><Icon name="truck" />New purchase</Link></Head>
-      <StockList items={items} startLow={p.low === "1"} owner={owner} />
-    </>
-  );
+  const low = (await searchParams).low === "1";
+  const { first, facts, owner } = await read(async (ctx) => ({ first: await stockPart(ctx, { low }), facts: await stockFacts(ctx), owner: isOwner(ctx) }));
+  return <><StockHead owner={owner} /><StockList first={first} kinds={facts.kinds} lowCount={facts.low} startLow={low} owner={owner} /></>;
 }

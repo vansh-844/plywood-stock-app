@@ -11,6 +11,7 @@ import { isOwner, mayPayOut } from "@/server/context";
 import { account, shop, type AccountRow } from "@/server/queries";
 import { Empty, H2, Head, Note, Words } from "@/ui/bits";
 import { Icon, Pic, type IconName } from "@/ui/icons";
+import { LazyRows } from "@/ui/lazy";
 import { ChangeBalance } from "../../payments/change-balance";
 import { CancelAdjustment, CancelPayment } from "../../payments/cancel-payment";
 import { Statement } from "./statement";
@@ -78,7 +79,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
         <section aria-label="History">
           <H2>History</H2>
           {rows.length ? (
-            <div className="list">
+            <LazyRows name="history">
               {rows.map((r) => (
                 <div key={r.seq} className="row items-start">
                   <Pic name={PICS[r.kind] ?? "customers"} good={r.kind === "payment_in"} />
@@ -100,7 +101,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
                   </div>
                 </div>
               ))}
-            </div>
+            </LazyRows>
           ) : <Empty icon="clock">Nothing yet</Empty>}
         </section>
       </div>

@@ -9,6 +9,7 @@ import { isOwner, mayPayOut } from "@/server/context";
 import { supplierPage, type SupplierEntry } from "@/server/queries";
 import { Empty, H2, Head, Words } from "@/ui/bits";
 import { Icon, Pic } from "@/ui/icons";
+import { LazyRows } from "@/ui/lazy";
 import { ChangeBalance } from "../../payments/change-balance";
 import { CancelAdjustment, CancelPayment } from "../../payments/cancel-payment";
 import { EditSupplier } from "./edit-supplier";
@@ -50,7 +51,7 @@ export default async function Page({ params }: PageProps<"/suppliers/[id]">) {
         </div>
         {owner && (
           <section aria-label="History"><H2>History</H2>
-            {s.entries.length ? <div className="list">{s.entries.map((r) => {
+            {s.entries.length ? <LazyRows name="history">{s.entries.map((r) => {
               const at = r.returnId ? `/purchase-returns/${r.returnId}` : r.purchaseId ? `/purchases/${r.purchaseId}` : null;
               return (
                 <div key={r.seq} className="row items-start">
@@ -59,7 +60,7 @@ export default async function Page({ params }: PageProps<"/suppliers/[id]">) {
                   <span className="text-right"><span className={`num amount block ${r.amount < 0 ? "text-good-ink" : ""}`}>{r.amount < 0 ? "−" : "+"}{rupees(Math.abs(r.amount))}</span><span className="hint tabular-nums">{r.after < 0 ? `They owe ${rupees(-r.after)}` : `Shop owes ${rupees(r.after)}`}</span></span>
                 </div>
               );
-            })}</div> : <Empty icon="clock">Nothing yet</Empty>}
+            })}</LazyRows> : <Empty icon="clock">Nothing yet</Empty>}
           </section>
         )}
         {payOut && s.payments.length > 0 && <section aria-label="Payments"><H2>Payments</H2>

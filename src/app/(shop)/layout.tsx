@@ -1,10 +1,10 @@
 import { read } from "@/server/auth";
-import { isOwner } from "@/server/context";
+import { isOwner, mayPayOut } from "@/server/context";
 import { pulse, shop } from "@/server/queries";
 import { Nav } from "@/ui/nav";
 
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
-  const nav = await read(async (ctx) => ({ shopId: ctx.businessId, admin: ctx.user.role === "admin", shop: (await shop(ctx)).name, user: ctx.user.name, owner: isOwner(ctx), waiting: await pulse(ctx) }));
+  const nav = await read(async (ctx) => ({ shopId: ctx.businessId, admin: ctx.user.role === "admin", shop: (await shop(ctx)).name, user: ctx.user.name, owner: isOwner(ctx), payOut: mayPayOut(ctx), waiting: await pulse(ctx) }));
   return (
     <div className="md:flex md:items-start">
       <Nav {...nav} />
