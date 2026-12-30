@@ -12,15 +12,15 @@ import { goodsIcon, Icon, Pic, type IconName } from "@/ui/icons";
 import { CorrectStock, StopSelling } from "./item-actions";
 
 export const metadata: Metadata = { title: "Item" };
-const WHAT: Record<string, string> = { opening: "First-day stock", sale: "Sold", sale_cancel: "Bill cancelled", return: "Came back", correction: "Count corrected", goods_in: "Goods came in", goods_in_cancel: "Goods in cancelled" };
-const PICS: Record<string, IconName> = { sale: "bill", sale_cancel: "bill", return: "ret", correction: "edit", goods_in: "truck", goods_in_cancel: "truck" };
+const WHAT: Record<string, string> = { opening: "First-day stock", sale: "Sold", sale_cancel: "Bill cancelled", return: "Came back", correction: "Count corrected", goods_in: "Purchase", goods_in_cancel: "Purchase cancelled", purchase_return: "Sent back to the supplier" };
+const PICS: Record<string, IconName> = { sale: "bill", sale_cancel: "bill", return: "ret", correction: "edit", goods_in: "truck", goods_in_cancel: "truck", purchase_return: "truck" };
 
 export default async function Page({ params }: PageProps<"/stock/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { p, owner } = await read(async (ctx) => ({ p: await product(ctx, id), owner: isOwner(ctx) }));
   if (!p) notFound();
-  const link = (m: Movement) => (m.billId ? `/bills/${m.billId}` : m.purchaseId ? `/stock/goods-in/${m.purchaseId}` : null);
+  const link = (m: Movement) => (m.returnId ? `/returns/${m.returnId}` : m.purchaseReturnId ? (owner ? `/purchase-returns/${m.purchaseReturnId}` : null) : m.billId ? `/bills/${m.billId}` : m.purchaseId ? `/purchases/${m.purchaseId}` : null);
   return (
     <>
       <Head title={p.name} sub={[p.category, p.brand, p.grade].filter(Boolean).join(", ")} back="/stock">
@@ -44,7 +44,7 @@ export default async function Page({ params }: PageProps<"/stock/[id]">) {
               <div key={s.id} className="row">
                 <Words name={<span className="text-lg">{count(s.qty, p.word)}</span>} sub={[sizeText(s, p.dimUnit), s.low !== null && `low at ${num(s.low)}`].filter(Boolean).join(", ")} tags={s.low !== null && s.qty <= s.low && <span className="tag tag-warn">Running low</span>} />
                 <CorrectStock id={s.id} name={[p.name, sizeText(s, p.dimUnit)].filter(Boolean).join(", ")} qty={s.qty} word={p.word} />
-                {p.active && <Link className="btn btn-line" href={`/?item=${s.id}`}>Sell</Link>}
+                {p.active && <Link className="btn btn-line" href={`/bills/new?item=${s.id}`}>Sell</Link>}
               </div>
             ))}
           </div>
@@ -53,7 +53,7 @@ export default async function Page({ params }: PageProps<"/stock/[id]">) {
           {p.moves.length ? (
             <div className="list">
               {p.moves.map((m) => {
-                const l = link(m), text = `${WHAT[m.kind] ?? m.kind}${m.billNumber ? `, bill ${m.billNumber}` : ""}`;
+                const l = link(m), text = `${WHAT[m.kind] ?? m.kind}${m.billNumber ? `, bill ${m.billNumber}` : m.purchaseNumber ? ` ${m.purchaseNumber}` : ""}`;
                 return (
                   <div key={m.seq} className="row">
                     <Pic name={PICS[m.kind] ?? "stock"} good={m.delta > 0} />

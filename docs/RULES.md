@@ -4,38 +4,52 @@ Each rule has a test. The accountant has **not** confirmed the ones marked *chec
 
 ## A bill's amount (`src/lib/bill-math.ts`)
 
-For each line, in this order: size × count × price → less the line's discount → less its share of the bill's discount → tax. The bill's total is then rounded to the nearest rupee, and the difference is shown as Rounding.
+For each line, in this order: size × count × price → tax. The bill's total is then rounded to the nearest rupee, and the difference is shown as Rounding.
 
 - Prices are before tax. Square feet = length × width, divided by 144 if the size is in inches.
-- The bill's discount is shared over lines by value, and the parts add up to the paisa.
+- No discounts are given since 30 Dec 2026. Older bills keep theirs, and still show and print them. The server refuses a new one.
+- GST can be by item (each item's own rate), one percentage for the bill, an amount typed in, or none. A typed amount is shared over the lines by value, and the parts add up to the paisa. The shop makes its official bill in other software, so a bill without GST has the same numbers and the same sheet as the rest.
 - Tax is worked out per line in paise. CGST and SGST are each half. *Check: rounding tax to paise and only the total to a rupee.*
 - IGST instead when the place of supply is another state. This is the customer's state (from the GST number, or typed), or the shop's state when they take the goods at the counter, which the person chooses on the bill. *Check: which one for a registered buyer from another state who collects.*
 - From ₹50,000 before tax, a buyer without a GST number needs a name and address on the bill (Rule 46).
 
 ## Numbers
 
-`26-27/1` for bills, `CN/26-27/1` returns, `R/26-27/1` receipts, `PV/26-27/1` money paid out. Each starts at 1 in April. No gaps, no repeats. The shop can put up to two letters in front. A GST bill number may have at most 16 characters.
+`26-27/1` for bills, `CN/26-27/1` sale returns, `P/26-27/1` purchases, `PR/26-27/1` purchase returns, `R/26-27/1` receipts, `PV/26-27/1` money paid out. Each starts at 1 in April. No gaps, no repeats. The shop can put up to two letters in front. A GST bill number may have at most 16 characters.
 
 ## Workers' limits
 
 A worker needs the owner's OK when:
 
-- the discount is above their limit. It is measured against normal prices, so lowering a price counts too, and raising one line does not hide a cut on another,
+- the prices are further below normal than their limit. Raising one line does not hide a cut on another,
+- the party goes over the credit limit (below),
 - the credit on this bill is above the worker's own limit,
 - the stock is not enough.
 
 The owner types a PIN there, or answers on Today. An OK covers that bill only. If items, prices or the customer change afterwards, it is asked again. An owner sees the same warnings and can save anyway. Stock can go below zero this way, on purpose: the count was wrong, and the sale is real.
 
-## When a customer gets no new bill
+## The credit limit
 
-Two limits stop a bill for everyone, the owner too (`src/lib/block.ts`, used by the screen and the server). No PIN or OK gets past them.
+Set by the owner for each party. New ones start with the shop's usual limit. A bill is stopped for everyone, the owner too, if what they owe plus the unpaid part of the bill is above it (`src/lib/block.ts`, used by the screen and the server). If they already owe more, every bill is stopped, even one paid in full.
 
-- **Credit limit**, set by the owner for each customer. New customers start with the shop's usual limit. A bill is stopped if what they owe plus the unpaid part of the new bill is above it. If they already owe more, every bill is stopped, even one paid in full.
-- **Days limit**, one number for the shop under Shop details. Empty means no such rule. If any payment is due for more days than this, every bill is stopped, even one paid in full. Days count from the bill's date, or the "Since" date of dues from before this app. At 45, day 45 is still fine and day 46 is not.
+Only the owner can let it through, for that one bill:
 
-The way out is a payment, or the owner changing the limit. A walk-in bill has no account, so these limits do not see it, but a walk-in must pay in full.
+- the owner's PIN on the spot, or "Allow and save" when the owner makes the bill,
+- "Request override": the bill is held, and the worker sends the owner a WhatsApp message with a link (`/ok/<id>`). The link gives no right by itself. The owner has to be signed in, or signs in first, and then allows or denies. The same request is on Today.
 
-To let a blocked customer buy when paying in full, return early in `whyBlocked` when `credit` is 0, and have the bill screen show the reason only once it is known how they pay.
+The message goes to "Phone for override requests" under Shop details, or else to the shop's phone. The worker taps to send it. Nothing is sent by itself, which would need a paid message service.
+
+A walk-in bill has no account, so the limit does not see it, but a walk-in must pay in full.
+
+## Payment days
+
+How many days a party has to pay a bill. One usual number for the shop (30 to start), which each party can have changed. It only shows who has to pay today or is late, under Parties and on Today. **It never stops a bill.** Days count from the bill's date, or the "Since" date of dues from before this app. (Until 30 Dec 2026 a days limit did stop bills. The owner said the two are one thing.)
+
+## Sales, parties and purchases
+
+- Every new bill is retail or wholesale, asked first and saved (`bills.sale_type`). Bills from before have neither. A wholesale bill needs a party by name. Say "party" for wholesale buyers and "customer" for retail ones.
+- Remarks print on the bill. Delivery date, place, driver and vehicle are optional and can be changed later. A driver is kept once and can have many vehicles.
+- A purchase adds stock and adds its total to what the shop owes the supplier. Workers enter the counts. Only the owner sees rates, totals and supplier balances, and can fill in rates later. An item with no rate counts as nothing until then.
 
 ## Payments and dues
 
@@ -52,7 +66,8 @@ To let a blocked customer buy when paying in full, return early in `whyBlocked` 
 | Cancel a bill | Same calendar month, no returns on it. A worker only their own, same day, otherwise the owner's PIN | Stock back, dues back, the money undone or kept on account |
 | Return items | Any time | A credit note. Full sheets and pieces go back in stock unless damaged. Cut pieces never do |
 | Cancel a payment | Owner. A worker only their own, same day | Dues come back |
-| Cancel goods in | Owner | Stock out again |
+| Cancel a purchase | Owner, nothing sent back from it | Stock out again, and the shop no longer owes it |
+| Send items back | Owner. Each item needs its rate first | A purchase return. Stock out, and the shop owes less or gets the money back |
 
 After the month ends only a return is possible, because the bill may already be in the GST return. Returning everything adds up to exactly the bill's total. *Check: a credit note's time limit under GST is not enforced.*
 
@@ -73,5 +88,5 @@ An Excel file in the groups of GSTR-1: registered buyers, large sales to unregis
 - Old paper bills are not entered. Start with opening stock and dues.
 - A return cannot be cancelled. Sell the item again instead.
 - E-invoices and e-way bills are not made.
-- Supplier dues are not kept, only what was paid.
+- Goods that came in before 30 Dec 2026 are not counted in what the shop owes a supplier.
 - It needs the internet. A bill being typed is kept, but cannot be saved without it.

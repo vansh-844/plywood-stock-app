@@ -3,7 +3,7 @@ import { z } from "zod";
 import { GST_RATES } from "@/lib/gst";
 import { count as countText, sizeText } from "@/lib/labels";
 import { inr } from "@/lib/money";
-import { action, isOwner, lockBusiness, log, type Ctx } from "../context";
+import { action, lockBusiness, log, type Ctx } from "../context";
 import { UserError } from "../db";
 import * as f from "../inputs";
 
@@ -105,74 +105,5 @@ export const correctStock = action({
     await ctx.tx.insert("stock_movements", { business_id: ctx.businessId, stock_item_id: s.id, delta, kind: "correction", reason, user_id: ctx.user.id });
     await log(ctx, "stock", `Corrected ${[s.name, sizeText(s, s.dim_unit)].filter(Boolean).join(", ")} from ${s.qty} to ${countText(i.counted, s.word)}: ${reason}`,
       { id: s.product_id, link: `/stock/${s.product_id}` });
-  },
-});
-
-export const saveGoodsIn = action({
-  input: z.object({
-    requestId: f.id, supplierId: f.id, supplierBillNo: f.text(40).default(""), receivedOn: f.day, note: f.text(300).default(""),
-    items: z.array(z.object({ stockItemId: f.id, qty: f.qty, cost: f.paise.nullable().default(null) })).min(1, "Add what came in").max(200),
-    /** The same supplier bill was entered before, and the person says it is right */
-    again: z.boolean().default(false),
-  }),
-  async run(ctx, i) {
-    const { tx, businessId: business_id } = ctx;
-    await lockBusiness(ctx);
-    const old = await tx.maybe("select id from purchases where request_id = $1", [i.requestId]);
-    if (old) return { id: old.id as string };
-    if (i.receivedOn > ctx.today) throw new UserError("The date is in the future");
-    if (!isOwner(ctx) && i.items.some((x) => x.cost != null)) throw new UserError("Only the owner enters the cost");
-    const s = await tx.maybe("select name from suppliers where id = $1", [i.supplierId]);
-    if (!s) throw new UserError("Choose the supplier");
-    if (i.supplierBillNo && !i.again && (await tx.maybe("select 1 as x from purchases where supplier_id = $1 and lower(supplier_bill_no) = lower($2) and status = 'ok'", [i.supplierId, i.supplierBillNo])))
-      throw new UserError(`Bill ${i.supplierBillNo} from ${s.name} is already entered`, { code: "repeat" });
-    const items = new Map((await tx.many("select s.id, s.product_id, p.allow_fraction from stock_items s join products p on p.id = s.product_id where s.id = any($1)", [i.items.map((x) => x.stockItemId)])).map((x) => [x.id, x]));
-    const wrong: Record<number, string> = {};
-    i.items.forEach((x, n) => {
-      const it = items.get(x.stockItemId);
-      if (!it) wrong[n] = "Choose this item again";
-      else if (!it.allow_fraction && !Number.isInteger(x.qty)) wrong[n] = "Use a whole number";
-    });
-    if (Object.keys(wrong).length) throw new UserError("Fix the lines marked in orange", { lines: wrong });
-    const id = await tx.insert("purchases", { business_id, request_id: i.requestId, supplier_id: i.supplierId, supplier_bill_no: i.supplierBillNo, received_on: i.receivedOn, note: i.note, created_by: ctx.user.id });
-    for (const [n, x] of i.items.entries()) {
-      await tx.insert("purchase_items", { business_id, purchase_id: id, line_no: n + 1, stock_item_id: x.stockItemId, qty: x.qty, cost: x.cost });
-      await tx.insert("stock_movements", { business_id, stock_item_id: x.stockItemId, delta: x.qty, kind: "goods_in", purchase_id: id, user_id: ctx.user.id });
-      if (x.cost != null) await tx.many("update products set last_cost = $2 where id = $1", [items.get(x.stockItemId)!.product_id, x.cost]);
-    }
-    await log(ctx, "goods_in", `Goods in from ${s.name}${i.supplierBillNo ? `, bill ${i.supplierBillNo}` : ""}, ${countText(i.items.length, "item")}`, { id, link: `/stock/goods-in/${id}` });
-    return { id };
-  },
-});
-
-export const saveCosts = action({
-  owner: true,
-  input: z.object({ purchaseId: f.id, costs: z.array(z.object({ itemId: f.id, cost: f.paise.nullable() })).max(200) }),
-  async run(ctx, i) {
-    await lockBusiness(ctx);
-    for (const c of i.costs) {
-      const r = await ctx.tx.maybe(
-        `update purchase_items x set cost = $3 from stock_items s where x.id = $1 and x.purchase_id = $2 and s.id = x.stock_item_id returning s.product_id`, [c.itemId, i.purchaseId, c.cost]);
-      if (!r) throw new UserError("Item not found");
-      // The product keeps the cost from its latest delivery
-      await ctx.tx.many(
-        `update products set last_cost = (select x.cost from purchase_items x join stock_items s on s.id = x.stock_item_id join purchases u on u.id = x.purchase_id
-           where s.product_id = $1 and x.cost is not null and u.status = 'ok' order by u.received_on desc, u.created_at desc, x.line_no desc limit 1) where id = $1`, [r.product_id]);
-    }
-    await log(ctx, "cost", "Entered the cost of goods", { id: i.purchaseId, link: `/stock/goods-in/${i.purchaseId}` });
-  },
-});
-
-export const cancelGoodsIn = action({
-  owner: true,
-  input: z.object({ id: f.id, reason: f.reason }),
-  async run(ctx, { id, reason }) {
-    const { tx, businessId: business_id } = ctx;
-    await lockBusiness(ctx);
-    const p = await tx.maybe("update purchases set status = 'cancelled', cancelled_at = now(), cancelled_by = $2, cancel_reason = $3 where id = $1 and status = 'ok' returning supplier_bill_no", [id, ctx.user.id, reason]);
-    if (!p) throw new UserError("This entry is already cancelled");
-    for (const x of await tx.many("select stock_item_id, sum(qty) as n from purchase_items where purchase_id = $1 group by 1", [id]))
-      await tx.insert("stock_movements", { business_id, stock_item_id: x.stock_item_id, delta: -x.n, kind: "goods_in_cancel", purchase_id: id, reason, user_id: ctx.user.id });
-    await log(ctx, "goods_in_cancel", `Cancelled goods in ${p.supplier_bill_no}: ${reason}`, { id, link: `/stock/goods-in/${id}` });
   },
 });

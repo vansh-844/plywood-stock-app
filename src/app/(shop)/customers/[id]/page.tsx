@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { whyBlocked } from "@/lib/block";
-import { daysBetween, showDay } from "@/lib/dates";
-import { phoneText } from "@/lib/labels";
+import { overLimit } from "@/lib/block";
+import { addDays, daysBetween, showDay } from "@/lib/dates";
+import { dueText } from "@/lib/dues";
+import { count, phoneText } from "@/lib/labels";
 import { inr, rupees } from "@/lib/money";
 import { read } from "@/server/auth";
 import { isOwner, mayPayOut } from "@/server/context";
@@ -13,7 +14,7 @@ import { Icon, Pic, type IconName } from "@/ui/icons";
 import { CancelPayment } from "../../payments/cancel-payment";
 import { Statement } from "./statement";
 
-export const metadata: Metadata = { title: "Customer" };
+export const metadata: Metadata = { title: "Party" };
 
 const LINK = "underline decoration-edge underline-offset-4 hover:decoration-ink";
 const PICS: Record<string, IconName> = { bill: "bill", bill_cancel: "bill", payment_in: "payments", payment_out: "payments", payment_cancel: "payments", credit_note: "ret" };
@@ -21,7 +22,7 @@ const by = (r: AccountRow) => (r.method === "upi" ? "UPI" : r.method);
 const what = (r: AccountRow) => ({
   opening: "Dues from before this app", bill: `Bill ${r.billNumber}`, bill_cancel: `Bill ${r.billNumber} cancelled`,
   payment_in: `Paid by ${by(r)}`, payment_out: `Money given to them by ${by(r)}`,
-  payment_cancel: `Payment ${r.paymentNumber ?? ""} cancelled`, credit_note: `Return ${r.returnNumber}`,
+  payment_cancel: `Payment ${r.paymentNumber ?? ""} cancelled`, credit_note: `Sale return ${r.returnNumber}`,
 }[r.kind] ?? r.kind);
 
 export default async function Page({ params }: PageProps<"/customers/[id]">) {
@@ -29,7 +30,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { a, s, owner, payOut, day, me } = await read(async (ctx) => ({ a: await account(ctx, id), s: await shop(ctx), owner: isOwner(ctx), payOut: mayPayOut(ctx), day: ctx.today, me: ctx.user.name }));
   if (!a) notFound();
-  const blocked = whyBlocked({ ...a.customer, oldestDays: a.aged.oldestDays }, 0, s.maxDueDays);
+  const over = overLimit(a.customer, 0);
   const c = a.customer, rows = [...a.rows].reverse();
   const numbers = new Map(a.rows.map((r) => [r.billId, r.billNumber]));
   const canCancel = (r: AccountRow) => !!r.paymentId && (r.kind === "payment_in" || r.kind === "payment_out") && r.paymentStatus === "ok" && !r.returnId && (owner || (r.kind === "payment_in" && r.by === me && r.day === day));
@@ -43,11 +44,12 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
           <div className="panel">
             <p className="text-[15px] font-medium text-muted">{c.balance < 0 ? "The shop owes them" : "Owes"}</p>
             <p className="huge" data-testid="balance">{inr(Math.abs(c.balance))}</p>
-            <p className={`mt-1 text-[15.5px] ${c.balance > c.creditLimit ? "font-semibold text-orange" : "font-medium text-muted"}`}>Credit limit {inr(c.creditLimit)}</p>
-            {blocked.length > 0 && <Note className="mt-3.5"><p className="text-[17px] font-bold">No new bills</p>{blocked.map((t) => <p key={t} className="mt-1">{t}</p>)}</Note>}
+            <p className={`mt-1 text-[15.5px] ${c.balance > c.creditLimit ? "font-semibold text-orange" : "font-medium text-muted"}`}>Credit limit {inr(c.creditLimit)}, {count(c.paymentDays, "day")} to pay</p>
+            {a.due.amount > 0 ? <p className="mt-2.5" data-testid="due"><span className={`tag ${a.due.late ? "tag-warn" : ""}`}>{inr(a.due.amount)} {a.due.late ? `due, ${dueText(a.due)}` : "due today"}</span></p> : a.due.next && c.balance > 0 && <p className="hint mt-1">Next due on {showDay(a.due.next, day)}</p>}
+            {over && <Note className="mt-3.5"><p className="text-[17px] font-bold">Over the credit limit</p><p className="mt-1">{owner ? "New bills need your OK." : "New bills need the owner's OK."}</p></Note>}
             <div className="mt-4 grid gap-2.5">
               <Link className="btn btn-main" href={`/payments?customer=${id}`}>Take payment</Link>
-              {!blocked.length && <Link className="btn btn-big btn-white" href={`/?customer=${id}`}>New bill</Link>}
+              <Link className="btn btn-big btn-white" href={`/bills/new?customer=${id}`}>New bill</Link>
               {payOut && c.balance < 0 && <Link className="btn btn-big btn-white" href={`/payments?out=1&customer=${id}`}>Give money back</Link>}
             </div>
           </div>
@@ -56,10 +58,10 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
               <H2>Not paid yet</H2>
               <div className="list">
                 {a.aged.dues.map((d, i) => {
-                  const days = daysBetween(d.date, day);
+                  const days = daysBetween(d.date, day), by = addDays(d.date, c.paymentDays);
                   return (
                     <div key={i} className="row">
-                      <Words name={d.billId ? <Link className={LINK} href={`/bills/${d.billId}`}>Bill {numbers.get(d.billId)}</Link> : "Earlier dues"} sub={`${showDay(d.date, day)}, ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} old`}`} />
+                      <Words name={d.billId ? <Link className={LINK} href={`/bills/${d.billId}`}>Bill {numbers.get(d.billId)}</Link> : "Earlier dues"} sub={`${showDay(d.date, day)}, ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} old`}. ${by > day ? `Due ${showDay(by, day)}` : by === day ? "Due today" : `${count(daysBetween(by, day), "day")} late`}`} />
                       <span className="text-right"><span className="num amount block">{inr(d.left)}</span>{d.billId && <Link className="link min-h-7 text-[14.5px]" href={`/payments?customer=${id}&bill=${d.billId}`}>Pay this one</Link>}</span>
                     </div>
                   );
@@ -77,7 +79,7 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
                 <div key={r.seq} className="row items-start">
                   <Pic name={PICS[r.kind] ?? "customers"} good={r.kind === "payment_in"} />
                   <div className="min-w-0 flex-1">
-                    <span className="name">{r.billId && (r.kind === "bill" || r.kind === "bill_cancel" || r.kind === "credit_note") ? <Link className={LINK} href={`/bills/${r.billId}`}>{what(r)}</Link> : what(r)}
+                    <span className="name">{r.billId && (r.kind === "bill" || r.kind === "bill_cancel" || r.kind === "credit_note") ? <Link className={LINK} href={r.returnId ? `/returns/${r.returnId}` : `/bills/${r.billId}`}>{what(r)}</Link> : what(r)}
                       {r.paymentStatus === "cancelled" && r.kind !== "payment_cancel" && <> <span className="tag">Cancelled</span></>}</span>
                     <p className="hint mt-0.5">{showDay(r.day, day)}, by {r.by}{r.note && `. ${r.note}`}</p>
                     {(r.kind === "payment_in" || r.kind === "payment_out") && r.paymentNumber && r.paymentStatus === "ok" && (

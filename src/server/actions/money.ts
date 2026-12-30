@@ -35,7 +35,7 @@ export const savePayments = action({
     input.lines.forEach((l, i) => {
       if (!l.customerId === !l.supplierId) wrong[i] = "Choose the name from the list";
       else if (l.customerId ? !customers.has(l.customerId) : !suppliers.has(l.supplierId!)) wrong[i] = "Choose the name again";
-      else if (l.supplierId && input.direction === "in") wrong[i] = "Money received must be from a customer";
+      else if (l.supplierId && input.direction === "in") wrong[i] = "Money from a supplier is entered with a purchase return";
       else if (l.paidOn > ctx.today) wrong[i] = "The date is in the future";
       else if (l.paidOn < "2000-01-01") wrong[i] = "Check the date";
       else if (l.billId && (input.direction === "out" || bills.get(l.billId) !== l.customerId)) wrong[i] = "Choose the bill again";
@@ -55,6 +55,7 @@ export const savePayments = action({
           business_id, customer_id: l.customerId, entry_date: l.paidOn, kind: isIn ? "payment_in" : "payment_out", amount: isIn ? -l.amount : l.amount,
           bill_id: l.billId, payment_id: id, user_id: ctx.user.id,
         });
+      else await tx.insert("supplier_entries", { business_id, supplier_id: l.supplierId, entry_date: l.paidOn, kind: "payment_out", amount: -l.amount, payment_id: id, user_id: ctx.user.id });
       const who = customers.get(l.customerId!) ?? suppliers.get(l.supplierId!);
       await log(ctx, isIn ? "payment_in" : "payment_out", `${isIn ? "Received" : "Paid"} ${inr(l.amount)} ${isIn ? "from" : "to"} ${who} by ${METHOD_NAME[l.method]}` + (l.note ? `. ${l.note}` : ""),
         { id, link: l.customerId ? `/customers/${l.customerId}` : `/suppliers/${l.supplierId}` });
@@ -82,6 +83,12 @@ export const cancelPayment = action({
       await tx.insert("customer_entries", {
         business_id, customer_id: p.customer_id, entry_date: ctx.today, kind: "payment_cancel", amount: p.direction === "in" ? p.amount : -p.amount,
         bill_id: p.credit_note_id ? null : p.bill_id, payment_id: id, user_id: ctx.user.id,
+      });
+    // A payment from before the shop kept what it owes suppliers never changed the balance, so cancelling it does not either
+    else if (await tx.maybe("select 1 as x from supplier_entries where payment_id = $1", [id]))
+      await tx.insert("supplier_entries", {
+        business_id, supplier_id: p.supplier_id, entry_date: ctx.today, kind: "payment_cancel", amount: p.direction === "out" ? p.amount : -p.amount,
+        purchase_return_id: p.purchase_return_id, payment_id: id, user_id: ctx.user.id,
       });
     await log(ctx, "payment_cancel", `Cancelled ${p.number ? `payment ${p.number}` : "a payment"} of ${inr(p.amount)} ${p.direction === "in" ? "from" : "to"} ${p.who}: ${reason}`,
       { id, link: p.customer_id ? `/customers/${p.customer_id}` : `/suppliers/${p.supplier_id}` });

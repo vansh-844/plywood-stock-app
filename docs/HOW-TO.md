@@ -18,7 +18,7 @@ Write a function in a new migration, like those in `0003_super_admin.sql`: `secu
 
 ## Add a column or table
 
-Add `db/migrations/0004_what.sql` (the next number). Never edit one that has run. A new table needs all of this, or the app will not see its rows:
+Add `db/migrations/0005_what.sql` (the next number). Never edit one that has run. A new table needs all of this, or the app will not see its rows:
 
 ```sql
 create table things (
@@ -40,7 +40,7 @@ Make changes in a way the running app survives, because the database changes a m
 
 ## Add a page
 
-`src/app/(shop)/name/page.tsx` reads with `read()` and passes plain data to a client part. Owner pages use `read(…, { owner: true })`. Add it to `PLACES` in `src/ui/nav.tsx` only if it is one of the five main places. Add its path to the last test in `tests/e2e/phone.spec.ts`, which checks width and accessibility.
+`src/app/(shop)/name/page.tsx` reads with `read()` and passes plain data to a client part. Owner pages use `read(…, { owner: true })`. Add it to `PLACES` in `src/ui/nav.tsx` only if it is one of the main places. Add its path to the last test in `tests/e2e/phone.spec.ts`, which checks width and accessibility.
 
 ## Change a tax rule or rate
 

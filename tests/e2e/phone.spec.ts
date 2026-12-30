@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { matches, openCustomer, openItem, owner, superAdmin } from "./help";
+import { matches, newBill, openCustomer, openItem, owner, superAdmin } from "./help";
 
 test("a sale on a phone: a cut size, a new customer and part credit", async ({ page }) => {
   await owner(page, 21);
+  await newBill(page);
   await page.getByRole("combobox", { name: "Add an item" }).fill("18 bwp");
   await page.getByRole("option", { name: /BWP ply 18 mm/ }).tap();
   const box = page.getByRole("dialog", { name: "BWP ply 18 mm" });
@@ -20,7 +21,7 @@ test("a sale on a phone: a cut size, a new customer and part credit", async ({ p
   await page.getByRole("option", { name: /Add Naveen/ }).tap();
   await page.getByRole("dialog").getByLabel("Phone number").fill("98100 00077");
   await page.getByRole("dialog").getByRole("button", { name: "Save customer" }).tap();
-  await expect(page.getByText("Owes nothing. Limit ₹25,000")).toBeVisible();
+  await expect(page.getByText("Owes nothing. Limit ₹25,000, 30 days to pay")).toBeVisible();
   await page.getByRole("button", { name: "Cash" }).tap();
   await page.getByLabel("Cash received").fill("3000");
   await page.getByRole("button", { name: /Save bill/ }).tap();
@@ -33,16 +34,20 @@ test("a sale on a phone: a cut size, a new customer and part credit", async ({ p
 
 test("a return on a phone, then more cash than the bill gives change", async ({ page }) => {
   await owner(page, 22);
-  await page.goto("/bills");
+  await page.goto("/?q=sunita");
   await page.getByRole("link", { name: /Sunita/ }).tap();
   await page.getByRole("link", { name: "Return items" }).tap();
   await page.getByRole("button", { name: "One more Laminate 1 mm walnut" }).tap();
   await page.getByRole("button", { name: "Save return, ₹1,964" }).tap();
-  await expect(page.getByRole("heading", { name: "Return CN/26-27/1 is saved" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sale return CN/26-27/1 is saved" })).toBeVisible();
   await openCustomer(page, "Sunita Interiors");
   await expect(page.getByTestId("balance")).toHaveText("₹4,817");
 
-  await page.goto("/");
+  await page.goto("/returns");
+  await page.getByRole("link", { name: /CN\/26-27\/1/ }).tap();
+  await expect(page.getByRole("heading", { name: "Sale return CN/26-27/1" })).toBeVisible();
+
+  await newBill(page);
   await page.getByRole("combobox", { name: "Add an item" }).fill("hinge");
   await matches(page).first().tap();
   await page.getByRole("button", { name: "Add to bill" }).tap();
@@ -75,8 +80,19 @@ test("every page fits the phone and is accessible", async ({ page }) => {
     const links = await page.locator("main a").evaluateAll((a) => a.map((x) => x.getAttribute("href") ?? ""));
     return links.find((h) => new RegExp(`^${base}/[0-9a-f-]{36}$`).test(h))!;
   };
-  const customer = await first("/customers", "/customers"), item = await first("/stock", "/stock"), bill = await first("/bills", "/bills"), goods = await first("/stock/goods-in", "/stock/goods-in"), supplier = await first("/stock/goods-in", "/suppliers");
-  for (const path of ["/", "/bills", bill, `${bill}/return`, "/customers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", supplier, "/stock", "/stock/new", item, `${item}/edit`, "/stock/goods-in", "/stock/goods-in/new", goods,
+  const customer = await first("/customers", "/customers"), item = await first("/stock", "/stock"), bill = await first("/?q=sunita", "/bills"), purchase = await first("/purchases", "/purchases"), supplier = await first("/customers?show=suppliers", "/suppliers");
+  // One return of each kind, to have their pages too
+  await page.goto(`${bill}/return`);
+  await page.getByRole("button", { name: /^One more/ }).first().tap();
+  await page.getByRole("button", { name: /^Save return/ }).tap();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+  await page.goto(`${purchase}/return`);
+  await page.getByRole("button", { name: /^One more/ }).first().tap();
+  await page.getByRole("button", { name: /^Save return/ }).tap();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+  const saleReturn = await first("/returns", "/returns"), purchaseReturn = await first("/purchase-returns", "/purchase-returns");
+  for (const path of ["/", "/?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", supplier, "/stock", "/stock/new", item, `${item}/edit`,
+    "/purchases", "/purchases/new", purchase, `${purchase}/return`, "/purchase-returns", purchaseReturn,
     "/today", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
 
   await page.context().clearCookies();

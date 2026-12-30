@@ -9,27 +9,28 @@ import { sqft } from "@/lib/bill-math";
 import { inr, num, rupees } from "@/lib/money";
 import { read } from "@/server/auth";
 import { isOwner } from "@/server/context";
-import { bill, shop } from "@/server/queries";
-import { H2, Head, Note } from "@/ui/bits";
+import { bill, drivers, shop } from "@/server/queries";
+import { H2, Head, Note, SaleTag } from "@/ui/bits";
 import { Print, Send } from "@/ui/files";
 import { Avatar, goodsIcon, Icon, Pic } from "@/ui/icons";
 import { CancelBill } from "./cancel-bill";
+import { Delivery } from "./delivery";
 
 export const metadata: Metadata = { title: "Bill" };
 
 export default async function Page({ params }: PageProps<"/bills/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const { b, s, day, needPin } = await read(async (ctx) => {
+  const { b, s, cars, day, needPin } = await read(async (ctx) => {
     const b = await bill(ctx, id);
-    return { b, s: await shop(ctx), day: ctx.today, needPin: !!b && !isOwner(ctx) && (b.createdBy !== ctx.user.id || b.day !== ctx.today) };
+    return { b, s: await shop(ctx), cars: await drivers(ctx), day: ctx.today, needPin: !!b && !isOwner(ctx) && (b.createdBy !== ctx.user.id || b.day !== ctx.today) };
   });
   if (!b) notFound();
   const ok = b.status === "ok", url = `/api/files/bill/${b.id}`, left = b.lines.some((l) => l.qty - l.back > 1e-9);
   const atSale = b.payments.filter((p) => p.atSale), later = b.payments.filter((p) => !p.atSale && !p.creditNoteId);
   return (
     <>
-      <Head title={`Bill ${b.number}`} sub={`${fullDay(b.day)}, by ${b.by}`} back="/bills">
+      <Head title={`Bill ${b.number}`} sub={`${fullDay(b.day)}, by ${b.by}`} back="/">
         <Print url={url} /><Send url={url} name={`Bill ${b.number}`} phone={b.customerPhone || b.phone} text={`${s.name}: bill ${b.number}, ${inr(b.total)}`} />
       </Head>
       {!ok && <Note>Cancelled by {b.cancelledBy} on {showTime(b.cancelledAt!)}. {b.cancelReason}</Note>}
@@ -41,6 +42,7 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
               <p className="text-[17.5px] leading-snug font-bold break-words">{b.customerId ? <Link className="underline underline-offset-4 decoration-edge hover:decoration-ink" href={`/customers/${b.customerId}`}>{b.name}</Link> : b.name || "Walk-in"}</p>
               <p className="hint">{[b.phone, b.address, b.gstin && `GST ${b.gstin}`, b.interState && `Place of supply ${STATES[b.placeState]}`].filter(Boolean).join(", ")}</p>
             </div>
+            {b.saleType && <span className="ml-auto self-start"><SaleTag type={b.saleType} /></span>}
           </div>
           {b.approvedBy && <p className="hint text-[15px]">OK given by {b.approvedBy}. {b.approvedFor}</p>}
           <div className="list">
@@ -57,13 +59,14 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
               </div>
             ))}
           </div>
-          {b.note && <p className="tray">{b.note}</p>}
+          {b.note && <section aria-label="Remarks"><H2>Remarks</H2><p className="tray mt-1">{b.note}</p></section>}
+          <Delivery billId={b.id} ok={ok} drivers={cars} name={b.driverName} phone={b.driverPhone} start={{ date: b.deliveryDate ?? "", at: b.deliveryAt, driverId: b.driverId, vehicle: b.vehicle }} />
         </div>
         <div className="space-y-4">
           <dl className="panel totals">
             <dt>Items</dt><dd>{rupees(b.gross - b.lineDiscount, true)}</dd>
             {b.billDiscount > 0 && <><dt>Discount</dt><dd>−{rupees(b.billDiscount, true)}</dd></>}
-            {b.interState ? <><dt>IGST</dt><dd>{rupees(b.igst, true)}</dd></> : <><dt>CGST</dt><dd>{rupees(b.cgst, true)}</dd><dt>SGST</dt><dd>{rupees(b.sgst, true)}</dd></>}
+            {b.gstMode === "none" ? <><dt className="text-muted">GST</dt><dd className="text-muted">Not added</dd></> : b.interState ? <><dt>IGST</dt><dd>{rupees(b.igst, true)}</dd></> : <><dt>CGST</dt><dd>{rupees(b.cgst, true)}</dd><dt>SGST</dt><dd>{rupees(b.sgst, true)}</dd></>}
             {b.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-muted">{rupees(b.roundOff, true)}</dd></>}
             <dt className="sum">Total</dt><dd className="sum">{inr(b.total)}</dd>
             {atSale.map((p) => <Fragment key={p.id}><dt className="text-muted">{METHOD_NAME[p.method]}{p.note && `, ${p.note}`}</dt><dd className={`text-muted ${p.status === "cancelled" ? "line-through" : ""}`}>{inr(p.amount)}</dd></Fragment>)}
@@ -77,13 +80,13 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
           {b.returns.map((r) => (
             <div key={r.id} className="box flex items-center gap-3 p-3.5">
               <Pic name="ret" />
-              <div className="min-w-0 flex-1"><p className="leading-snug font-bold">Return {r.number}, {inr(r.total)}</p><p className="hint mt-0.5">{showDay(r.day)}, by {r.by}. {r.settle === "refund" ? "Money given back" : "Taken off what they owe"}</p></div>
+              <div className="min-w-0 flex-1"><p className="leading-snug font-bold"><Link className="underline decoration-edge underline-offset-4 hover:decoration-ink" href={`/returns/${r.id}`}>Sale return {r.number}</Link>, {inr(r.total)}</p><p className="hint mt-0.5">{showDay(r.day)}, by {r.by}. {r.settle === "refund" ? "Money given back" : "Taken off what they owe"}</p></div>
               <Print className="icon-btn" label={`Print return ${r.number}`} url={`/api/files/return/${r.id}`} />
             </div>
           ))}
           <div className="grid gap-2.5">
             {ok && left && <Link className="btn btn-big" href={`/bills/${b.id}/return`}><Icon name="ret" />Return items</Link>}
-            <Link className="btn btn-big" href={`/?copy=${b.id}`}><Icon name="plus" />Make a new bill like this</Link>
+            <Link className="btn btn-big" href={`/bills/new?copy=${b.id}`}><Icon name="plus" />Make a new bill like this</Link>
             {ok && !b.returns.length && b.day.slice(0, 7) === day.slice(0, 7) && <CancelBill bill={{ id: b.id, number: b.number, total: b.total, paid: atSale.reduce((a, p) => a + p.amount, 0), name: b.customerId ? b.name : null, credit: b.credit }} askPin={needPin} />}
             {ok && b.day.slice(0, 7) !== day.slice(0, 7) && <p className="hint">This bill is from an earlier month, so its tax may already be reported. It cannot be cancelled now. Return the items instead.</p>}
           </div>

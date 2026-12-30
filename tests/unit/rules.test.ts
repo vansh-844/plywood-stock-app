@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { calcBill, lineGross, returnShare, split, sqft, type LineInput } from "@/lib/bill-math";
+import { calcBill, calcPurchase, lineGross, rateOf, returnShare, split, sqft, type LineInput } from "@/lib/bill-math";
 import { addDays, daysBetween, fyOf, dayOf, isDay } from "@/lib/dates";
-import { ageDues } from "@/lib/dues";
+import { overLimit } from "@/lib/block";
+import { ageDues, dueNow, dueText } from "@/lib/dues";
 import { gstinProblem } from "@/lib/gst";
 import { inr, parseQty, parseRupees, rupees } from "@/lib/money";
 import { find, findPeople } from "@/lib/search";
@@ -103,6 +104,23 @@ describe("bill totals", () => {
     expect(() => calcBill({ lines: [each({ rate: 100 })], billDiscount: 101, interState: false })).toThrow();
   });
 
+  it("spreads a typed GST amount over the lines without losing a paisa", () => {
+    const lines = [each({ rate: 3333 }), each({ rate: 3333 }), each({ rate: 3334 })];
+    const b = calcBill({ lines, billDiscount: 0, interState: false, gst: { mode: "amount", value: 1801 } });
+    expect([b.cgst, b.sgst, b.igst, b.lines.reduce((a, l) => a + l.cgst + l.sgst, 0)]).toEqual([901, 900, 0, 1801]);
+    expect(b.lines.map((l) => l.gstBp)).toEqual([1800, 1800, 1800]);
+    expect(calcBill({ lines, billDiscount: 0, interState: true, gst: { mode: "amount", value: 1801 } }).igst).toBe(1801);
+    expect(() => calcBill({ lines, billDiscount: 0, interState: false, gst: { mode: "amount", value: 10001 } })).toThrow();
+    const none = calcBill({ lines, billDiscount: 0, interState: false, gst: { mode: "none", value: 0 } });
+    expect([none.cgst, none.total, none.lines[0].gstBp]).toEqual([0, 10000, 0]);
+    expect([rateOf(100000, 7000), rateOf(0, 0)]).toEqual([700, 0]);
+  });
+  it("adds up a purchase", () => {
+    const p = calcPurchase([{ qty: 2.5, cost: 101 }, { qty: 1, cost: null }, { qty: 3, cost: 33333 }], { mode: "percent", value: 1800 });
+    expect([p.lines.map((l) => l.taxable), p.taxable, p.gst, p.total]).toEqual([[253, 0, 99999], 100252, 18046, 118300]);
+    expect(p.taxable + p.gst + p.roundOff).toBe(p.total);
+  });
+
   it("splits without losing a paisa", () => {
     expect(split(100, [1, 1, 1])).toEqual([34, 33, 33]);
     expect(split(5, [0, 0])).toEqual([0, 0]);
@@ -150,6 +168,22 @@ describe("age of dues", () => {
   it("puts 30, 31, 60, 61, 90 and 91 days in the right group", () => {
     const at = (d: number) => ageDues([{ date: addDays(now, -d), amount: 1, billId: null }], now);
     expect([at(30).b30, at(31).b60, at(60).b60, at(61).b90, at(90).b90, at(91).older]).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+});
+
+describe("what is due now", () => {
+  const now = "2026-12-30", due = (date: string, left = 100) => ({ date, billId: null, left });
+  it("counts each due from its own date, with the party's own days", () => {
+    expect(dueNow([due("2026-11-30"), due("2026-12-01"), due("2026-11-20", 50)], 30, now)).toEqual({ amount: 150, late: 10, next: "2026-12-31" });
+    expect(dueNow([due(now)], 0, now)).toEqual({ amount: 100, late: 0, next: null });
+    expect(dueNow([], 30, now)).toEqual({ amount: 0, late: 0, next: null });
+    expect([0, 1, 2].map((late) => dueText({ amount: 1, late, next: null }))).toEqual(["due today", "1 day late", "2 days late"]);
+  });
+  it("a credit limit stops a bill only above it", () => {
+    const c = { name: "R", balance: 5000, creditLimit: 10000 };
+    expect(overLimit(c, 5000)).toBeNull();
+    expect(overLimit(c, 5001)?.owes).toBe(10001);
+    expect(overLimit({ ...c, balance: 10001 }, 0)?.text).toMatch(/owes ₹100.01/);
   });
 });
 

@@ -22,7 +22,7 @@
 | 1 | GST bill | PDF with every field in Rule 46. CGST and SGST within the state, IGST outside it |
 | 2 | Automatic bill numbers | `26-27/1`, `26-27/2`. The number is given inside the same save as the bill, so none is skipped or repeated |
 | 3 | Square foot or piece | Pick size and count, the app does the area. Works for feet and inches |
-| 4 | Discounts | Per line and on the whole bill, before tax. Lowering a rate counts as a discount too |
+| 4 | Discounts | Taken out on 30 Dec 2026, see RULES.md. Before that: per line and on the whole bill, before tax. Lowering a rate counts as a discount too |
 | 5 | Full, part or no payment | Cash, UPI, bank, cheque in any mix. The rest goes on the customer's account |
 | 6 | Returns | Credit note linked to the bill, with its own number series |
 | 7 | Cancel, never delete | The app's database login has no right to delete a bill |
@@ -37,9 +37,9 @@
 | 16 | Record a payment | With note and numbered receipt |
 | 17 | Statement | PDF for any dates, with a running balance |
 | 18 | Who owes, and for how long | 0 to 30, 31 to 60, 61 to 90, over 90 days. Payments clear the oldest bill first |
-| 19 | Credit limit | Stops the bill for everyone. So does a payment due for more days than the owner allows (changed on 29 Dec 2026, see RULES.md) |
+| 19 | Credit limit | Stops the bill until the owner allows it. Payment days only show who is late (changed on 30 Dec 2026, see RULES.md) |
 | 20 | Separate logins | A super admin creates shops and can work in all of them (added on 29 Dec 2026). Owner uses phone number and password. Workers tap their name and type a PIN, but only on a phone or laptop the owner has allowed |
-| 21 | Owner approval | PIN on the spot, or Allow and Say no on the Today page |
+| 21 | Owner approval | PIN on the spot, or Allow and Deny on the Today page |
 | 22 | Change history | Can be added to, never edited |
 | 23 | Today page | Sales, collections, new credit, cash that should be in the drawer, closing count |
 | 24 | Monthly GST file | Excel file in the same groups as GSTR-1 |

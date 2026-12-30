@@ -1,7 +1,8 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { safeNext } from "@/lib/next";
 import { endAdmin, findAdmin, readAdmin, startAdmin, ADMIN_HOURS, type Admin, type AdminCtx } from "./admin";
 import { checkLocked, loadUser, makeCtx, wrongTry, type Ctx, type User } from "./context";
 import { inBusiness, UserError, type Tx } from "./db";
@@ -45,7 +46,10 @@ export async function findSession(session: string, device: string): Promise<Foun
 /** For pages. Sends people who are not signed in to the sign-in page. */
 export async function read<T>(work: (ctx: Ctx) => Promise<T>, more: { owner?: boolean } = {}): Promise<T> {
   const who = await currentUser();
-  if (!who) redirect((await currentAdmin()) ? "/admin" : "/sign-in");
+  if (!who) {
+    const next = safeNext((await headers()).get("x-next"));
+    redirect((await currentAdmin()) ? "/admin" : next === "/" ? "/sign-in" : `/sign-in?next=${next}`);
+  }
   if (more.owner && who.user.role === "worker") redirect("/");
   return inBusiness(who.businessId, (tx) => work(makeCtx(tx, who.businessId, who.user, who.deviceId)));
 }

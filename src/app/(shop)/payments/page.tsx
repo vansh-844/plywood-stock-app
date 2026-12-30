@@ -34,8 +34,8 @@ export default async function Page({ searchParams }: PageProps<"/payments">) {
           <Link href="/payments?out=1" className={out ? "bg-orange! text-white" : ""} aria-current={out ? "page" : undefined}>Money paid out</Link>
         </nav>
       )}
-      <PaymentsForm key={data.storeKey} storeKey={data.storeKey} direction={out ? "out" : "in"} today={today} owner={owner} shopState={data.shop.stateCode} defaultLimit={data.shop.defaultCreditLimit}
-        people={[...data.suppliers.map((s) => ({ ...s, kind: "supplier" as const })), ...data.customers.map((c) => ({ kind: "customer" as const, id: c.id, name: c.name, phone: c.phone, balance: c.balance }))]}
+      <PaymentsForm key={data.storeKey} storeKey={data.storeKey} direction={out ? "out" : "in"} today={today} owner={owner} shop={data.shop}
+        people={[...data.suppliers.map((s) => ({ kind: "supplier" as const, id: s.id, name: s.name, phone: s.phone, ...(s.balance !== null && { balance: -s.balance }) })), ...data.customers.map((c) => ({ kind: "customer" as const, id: c.id, name: c.name, phone: c.phone, balance: c.balance }))]}
         saved={ok.map((r) => ({ who: r.customerId ?? r.supplierId ?? "", amount: r.amount, day: r.day }))}
         start={{ person: String(p.customer ?? p.supplier ?? "") || null, bill: data.bill }} />
       <section aria-label="Saved payments" className="mt-3">
@@ -51,7 +51,7 @@ export default async function Page({ searchParams }: PageProps<"/payments">) {
               <div key={r.id} className={`row flex-wrap items-start md:items-center ${r.status === "ok" ? "" : "text-muted"}`}>
                 {r.supplierId ? <Pic name="truck" /> : <Avatar name={r.name} />}
                 <Words name={<Link className="hover:underline" href={r.customerId ? `/customers/${r.customerId}` : r.supplierId ? `/suppliers/${r.supplierId}` : "/payments"}>{r.name}</Link>}
-                  sub={[r.number, METHOD_NAME[r.method], r.day !== day && `paid on ${showDay(r.day, today)}`, r.billNumber && `for bill ${r.billNumber}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")}
+                  sub={[r.number, METHOD_NAME[r.method], r.day !== day && `paid on ${showDay(r.day, today)}`, r.billNumber && `for bill ${r.billNumber}`, r.purchaseReturn && !r.note.includes(r.purchaseReturn) && `for ${r.purchaseReturn}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")}
                   tags={r.status !== "ok" && <span className="tag whitespace-normal">Cancelled. {r.cancelReason}</span>} />
                 <span className={`num amount ${r.status === "ok" ? "" : "line-through"}`}>{inr(r.amount)}</span>
                 {r.status === "ok" && r.number && (

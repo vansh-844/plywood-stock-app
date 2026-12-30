@@ -5,8 +5,9 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 ## Rules for a screen
 
 - One main button, black, at the bottom. On a phone it stays above the menu (`.bar`). When money goes out it is orange.
-- Five places only: Bill, Customers, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
-- New bill is "search and go": type, Enter, count, Enter. It must work without a mouse on the laptop and with one thumb on a phone.
+- Six places only: Sales, Purchase, Parties, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
+- Sales and Purchase show today's list first. Making a new one is a page of its own, without the list.
+- New bill asks Retail or Wholesale, then is "search and go": type, Enter, count, Enter. It must work without a mouse on the laptop and with one thumb on a phone.
 - Show the effect before saving: what they will owe, change to give back, stock left. The ways to pay are always in sight, never behind a button.
 - Say what is wrong next to where it is wrong, and what to do. Never clear what was typed.
 - Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later. Ask with `Confirm`, not with the browser's own box.
@@ -32,9 +33,11 @@ The fonts are Figtree for English and Anek Devanagari for names typed in Hindi, 
 |---|---|
 | `Icon`, `Pic`, `Avatar` | Line pictures, a picture on a tile, and the letters of a name on a colour. Always next to words |
 | `Combo` | Search box with a list. `ItemPicker` and `PersonPicker` are built on it |
-| `Num`, `Rupees`, `Discount`, `Stepper`, `Methods` | Number boxes, one with minus and plus, and the ways to pay. Text type, so scrolling never changes a number |
+| `Num`, `Rupees`, `GstBox`, `Stepper`, `Methods` | Number boxes, one with minus and plus, and the ways to pay. Text type, so scrolling never changes a number |
 | `Dialog`, `Confirm`, `ReasonDialog` | A box over the page (a sheet from the bottom on a phone), one that asks if you are sure, and one that asks why |
 | `Field`, `Problem`, `Note`, `Head`, `H2`, `Words`, `Tile`, `More`, `Empty` | Labels, errors, messages, titles, the words of a row, figures, parts that open, empty lists |
+| `Finder`, `DayButtons`, `Chips`, `Pages` | A list by day with search, and the choices above it |
+| `DeliveryFields`, `ReturnList` | Delivery and driver, and the two lists of returns |
 | `SearchBox`, `Finish` | The large box on top of a list, and the screen after a save |
 | `Front` | Where people sign in |
 | `call`, `useCall` | Saving, with the busy state and the error |

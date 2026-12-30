@@ -9,7 +9,7 @@ export const sizeText = (s: { length?: number | null; width?: number | null }, d
 
 export function count(n: number, word: string): string {
   if (["kg", "metre", "litre"].includes(word)) return `${num(n)} ${word}`;
-  return `${num(n)} ${n === 1 ? word : word === "box" ? "boxes" : word + "s"}`;
+  return `${num(n)} ${n === 1 ? word : word === "box" ? "boxes" : /[^aeiou]y$/.test(word) ? word.slice(0, -1) + "ies" : word + "s"}`;
 }
 export const rateUnit = (unit: string, word: string) => (unit === "sqft" ? "sq ft" : word);
 export const pct = (bp: number) => `${bp / 100}%`;

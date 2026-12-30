@@ -6,7 +6,7 @@ import { account, shop } from "@/server/queries";
 import { Head } from "@/ui/bits";
 import { EditCustomer } from "../../edit-customer";
 
-export const metadata: Metadata = { title: "Change customer" };
+export const metadata: Metadata = { title: "Change party" };
 
 export default async function Page({ params }: PageProps<"/customers/[id]/edit">) {
   const { id } = await params;
@@ -15,8 +15,8 @@ export default async function Page({ params }: PageProps<"/customers/[id]/edit">
   if (!a) notFound();
   const c = a.customer;
   return (
-    <div className="page max-w-[640px]"><Head title="Change customer" back={`/customers/${id}`} />
-      <EditCustomer owner={owner} shopState={s.stateCode} start={{ id, name: c.name, phone: c.phone, address: c.address, gstin: c.gstin ?? "", stateCode: c.stateCode ?? "", creditLimit: c.creditLimit, opening: c.opening }} />
+    <div className="page max-w-[640px]"><Head title="Change party" back={`/customers/${id}`} />
+      <EditCustomer owner={owner} shop={s} start={{ id, name: c.name, phone: c.phone, address: c.address, gstin: c.gstin ?? "", stateCode: c.stateCode ?? "", creditLimit: c.creditLimit, paymentDays: c.paymentDays, opening: c.opening }} />
     </div>
   );
 }

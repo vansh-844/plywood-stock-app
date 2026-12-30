@@ -51,7 +51,7 @@ export const importSheet = action({
         return [];
       });
       const owed = ready.reduce((a, c) => a + (c.opening ?? 0), 0);
-      summary = `${got.items.length} customers, dues of ₹${(owed / 100).toLocaleString("en-IN")}`;
+      summary = `${got.items.length} parties, dues of ₹${(owed / 100).toLocaleString("en-IN")}`;
       if (i.save && !problems.length) for (const c of ready) (await writeCustomer(ctx, c), done++);
     }
     if (done) await log(ctx, "import", `Uploaded a sheet: ${summary}`);

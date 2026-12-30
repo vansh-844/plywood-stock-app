@@ -7,7 +7,7 @@ Read this file first. Then read what your task needs:
 | Task | Read |
 |---|---|
 | Anything that saves data, or a new table | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Money, GST, discounts, credit, stock, returns, bill numbers | [docs/RULES.md](docs/RULES.md) |
+| Money, GST, credit, payment days, purchases, stock, returns, bill numbers | [docs/RULES.md](docs/RULES.md) |
 | Step-by-step for common changes | [docs/HOW-TO.md](docs/HOW-TO.md) |
 | Screens and wording | [docs/SCREENS.md](docs/SCREENS.md) |
 | Going live, backups, restoring | [docs/DEPLOY.md](docs/DEPLOY.md) |

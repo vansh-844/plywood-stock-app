@@ -6,15 +6,13 @@ import { Avatar, Icon } from "@/ui/icons";
 
 const H1 = "text-[29px]";
 type Way = "names" | "code" | "owner";
-// A full load, so nothing from the last person stays on the screen
-// eslint-disable-next-line @next/next/no-location-assign-relative-destination
-const open = () => location.assign("/");
-
-export function SignIn({ shop }: { shop: { name: string; people: { id: string; name: string; role: string }[] } | null }) {
-  const [way, setWay] = useState<Way>(shop?.people.length ? "names" : shop ? "owner" : "code");
+export function SignIn({ next, shop }: { next: string; shop: { name: string; people: { id: string; name: string; role: string }[] } | null }) {
+  const [way, setWay] = useState<Way>(shop?.people.length ? "names" : shop || next !== "/" ? "owner" : "code");
   const [who, setWho] = useState<{ id: string; name: string } | null>(null), [pin, setPin] = useState("");
   const [phone, setPhone] = useState(""), [password, setPassword] = useState(""), [label, setLabel] = useState(""), [code, setCode] = useState("");
   const { busy, error, setError, run } = useCall();
+  // A full load, so nothing from the last person stays on the screen
+  const open = () => location.assign(next);
   const go = (w: Way) => (setWay(w), setError(null), setWho(null), setPin(""));
   const type = (k: string) => (setError(null), setPin(k === "⌫" ? pin.slice(0, -1) : (pin + k).slice(0, 6)));
 

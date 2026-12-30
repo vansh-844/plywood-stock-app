@@ -32,7 +32,7 @@ export async function seed(adminUrl: string, phone = DEMO.phone) {
       const ctx = { ...makeCtx(tx, businessId, (await loadUser(tx, more.user ?? ownerId))!), today: addDays(today(), -(more.daysAgo ?? 0)) };
       return (await actions[name].run(ctx, actions[name].input.parse(input) as never)) as Out<K>;
     });
-  await act("saveShop", { name: "Demo Ply and Hardware", address: "Shop 12, Timber Market, New Delhi 110015", phone: "9000000001", gstin: "07AAPFU0939F1ZX", stateCode: "07", billFooter: "Goods are taken back within 7 days with this bill.", defaultCreditLimit: 25_000_00, billPrefix: "" });
+  await act("saveShop", { name: "Demo Ply and Hardware", address: "Shop 12, Timber Market, New Delhi 110015", phone: "9000000001", gstin: "07AAPFU0939F1ZX", stateCode: "07", billFooter: "Goods are taken back within 7 days with this bill.", defaultCreditLimit: 25_000_00, billPrefix: "", approvalPhone: "9000000001" });
   const suresh = (await act("saveWorker", { name: "Suresh", pin: "1234", maxDiscountBp: 500, maxCreditPerBill: null })).id;
   await act("saveWorker", { name: "Mohan", pin: "5678", maxDiscountBp: 200, maxCreditPerBill: 10_000_00 });
 
@@ -64,14 +64,16 @@ export async function seed(adminUrl: string, phone = DEMO.phone) {
   await person("Ramesh Kumar", "9810000058", 10_000_00);
 
   const line = (key: string, size: number, qty: number) => ({ productId: items[key].id, stockItemId: items[key].sizes[size], qty, rate: items[key].rate });
-  const bill = (daysAgo: number, customerId: string | null, lines: ReturnType<typeof line>[], payments: { method: "cash" | "upi"; amount: number }[], user = suresh) =>
-    act("saveBill", { requestId: randomUUID(), customerId, lines, payments }, { user, daysAgo });
+  const bill = (daysAgo: number, customerId: string | null, lines: ReturnType<typeof line>[], payments: { method: "cash" | "upi"; amount: number }[], more = {}) =>
+    act("saveBill", { requestId: randomUUID(), saleType: customerId ? "wholesale" : "retail", customerId, lines, payments, ...more }, { user: suresh, daysAgo });
+  const raju = (await act("saveDriver", { name: "Raju", phone: "9810000099", vehicle: "DL1LX4521" })).id;
+  await act("saveDriver", { id: raju, name: "Raju", phone: "9810000099", vehicle: "HR55A7788" });
   await bill(45, imran, [line("mr18", 0, 4), line("hinge", 0, 8)], []);
-  await bill(12, sunita, [line("lam", 0, 6)], [{ method: "upi", amount: 5_000_00 }]);
+  await bill(12, sunita, [line("lam", 0, 6)], [{ method: "upi", amount: 5_000_00 }], { note: "Matt finish", delivery: { date: addDays(today(), -11), at: "Site 4, Rajouri Garden", driverId: raju, vehicle: "DL1LX4521" } });
   await bill(0, null, [line("hinge", 0, 6), line("nails", 0, 2)], [{ method: "cash", amount: 1_000_00 }]);
   await act("savePayments", { requestId: randomUUID(), direction: "in", lines: [{ customerId: ramesh, amount: 5_000_00, method: "cash", paidOn: today(), note: "Rest after Diwali" }] });
   const timber = (await act("saveSupplier", { name: "Yamuna Timber Traders", phone: "9810000090" })).id;
-  await act("saveGoodsIn", { requestId: randomUUID(), supplierId: timber, supplierBillNo: "YT-881", receivedOn: addDays(today(), -3), items: [{ stockItemId: items.bwp18.sizes[0], qty: 10, cost: 2750_00 }, { stockItemId: items.block.sizes[0], qty: 5 }] });
+  await act("savePurchase", { requestId: randomUUID(), supplierId: timber, supplierBillNo: "YT-881", receivedOn: addDays(today(), -3), gst: { mode: "percent", value: 1800 }, items: [{ stockItemId: items.bwp18.sizes[0], qty: 10, cost: 2750_00 }, { stockItemId: items.block.sizes[0], qty: 5 }] });
   console.log(`Demo shop ready. Owner: phone ${phone}, password ${DEMO.password}, PIN ${DEMO.pin}`);
 }
 

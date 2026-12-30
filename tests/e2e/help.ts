@@ -36,6 +36,11 @@ export async function another(browser: Browser, shop: number) {
   await owner(page, shop);
   return page;
 }
+/** Opens a new bill and answers the first question. */
+export async function newBill(page: Page, kind: "Retail" | "Wholesale" = "Retail") {
+  await page.goto("/bills/new");
+  await page.getByRole("button", { name: new RegExp(`^${kind} `) }).click();
+}
 /** Adds an item on a laptop: type, Enter, count, Enter. */
 export async function add(page: Page, words: string, count: number) {
   const box = page.getByRole("combobox", { name: "Add an item" });
@@ -47,7 +52,7 @@ export async function add(page: Page, words: string, count: number) {
   await expect(box).toBeFocused();
 }
 export async function pickCustomer(page: Page, name: string) {
-  const box = page.getByRole("combobox", { name: "Customer" });
+  const box = page.getByRole("combobox", { name: /^(Customer|Party)$/ });
   await box.fill(name);
   await expect(matches(page).first()).toBeVisible();
   await box.press("Enter");

@@ -29,7 +29,7 @@ export function parseTable(text: string): string[][] {
 
 type Problem = { row: number; text: string };
 export const PRODUCT_COLUMNS = ["Name", "Type", "Brand", "Grade", "Thickness mm", "Sold by", "Size", "Price", "GST %", "HSN", "Stock", "Low level"];
-export const CUSTOMER_COLUMNS = ["Name", "Phone", "Address", "GST number", "Owes", "Since", "Credit limit"];
+export const CUSTOMER_COLUMNS = ["Name", "Phone", "Address", "GST number", "Owes", "Since", "Credit limit", "Payment days"];
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 function columns(rows: string[][], needed: string[], problems: Problem[]) {
@@ -108,7 +108,7 @@ export function readDay(s: string): string | null {
   return isDay(d) ? d : null;
 }
 
-export type CustomerRow = { name: string; phone: string; address: string; gstin: string; opening: number; openingDate: string | null; creditLimit?: number };
+export type CustomerRow = { name: string; phone: string; address: string; gstin: string; opening: number; openingDate: string | null; creditLimit?: number; paymentDays?: number };
 export function readCustomers(rows: string[][]): { items: { row: number; value: CustomerRow }[]; problems: Problem[] } {
   const problems: Problem[] = [];
   const get = columns(rows, ["Name", "Owes"], problems);
@@ -126,7 +126,9 @@ export function readCustomers(rows: string[][]): { items: { row: number; value: 
     if (get(r, "Since") && !openingDate) return bad("Write the date like 25/12/2026");
     const limit = get(r, "Credit limit") ? parseRupees(get(r, "Credit limit")) : undefined;
     if (limit === null) return bad("Check the credit limit");
-    items.push({ row, value: { name: get(r, "Name"), phone: get(r, "Phone"), address: get(r, "Address"), gstin: get(r, "GST number"), opening: minus ? -opening : opening, openingDate, creditLimit: limit } });
+    const days = get(r, "Payment days") ? parseQty(get(r, "Payment days")) : undefined;
+    if (days === null) return bad("Check the payment days");
+    items.push({ row, value: { name: get(r, "Name"), phone: get(r, "Phone"), address: get(r, "Address"), gstin: get(r, "GST number"), opening: minus ? -opening : opening, openingDate, creditLimit: limit, paymentDays: days } });
   });
   return { items, problems };
 }

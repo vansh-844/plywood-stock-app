@@ -34,8 +34,9 @@ export function ReturnForm({ bill, given, canRefund }: { bill: Bill; given: numb
 
   if (done)
     return (
-      <Finish title={`Return ${done.number} is saved`} amount={inr(done.total)} sub={settle === "refund" ? "Give this back to the customer" : `Taken off what ${bill.name} owes`}>
+      <Finish title={`Sale return ${done.number} is saved`} amount={inr(done.total)} sub={settle === "refund" ? "Give this money back" : `Taken off what ${bill.name} owes`}>
         <div className="grid grid-cols-2 gap-2.5"><Print className="btn btn-big" url={`/api/files/return/${done.id}`} /><Link className="btn btn-big" href={`/bills/${bill.id}`}>Open the bill</Link></div>
+        <Link className="link self-center" href="/returns">All sale returns</Link>
       </Finish>
     );
   return (

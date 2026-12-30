@@ -7,6 +7,9 @@ import { asAdmin, openShop, sell, uuid, type Shop } from "./shop";
 let a: Shop, b: Shop;
 beforeAll(async () => {
   [a, b] = await Promise.all([openShop(), openShop()]);
+  const { id: supplierId } = await b.owner("saveSupplier", { name: "Theirs" });
+  await b.owner("savePurchase", { requestId: uuid(), supplierId, receivedOn: today(), items: [{ stockItemId: b.ply.items[0], qty: 1, cost: 100 }] });
+  await b.owner("saveDriver", { name: "Raju", vehicle: "DL1LX4521" });
   await sell(b.owner, { customerId: b.ramesh, lines: [b.hinges(1)], payments: [{ method: "cash", amount: 100 }] });
 });
 
@@ -50,6 +53,17 @@ describe("one business never sees another", () => {
       () => a.owner("setProductActive", { id: b.hinge.id, active: false }),
       () => a.owner("saveProduct", { id: b.hinge.id, name: "Stolen", unit: "each", word: "piece", rate: 1, gstBp: 0, sizes: [{}] }),
     ];
+    const [supplier] = await b.db<{ id: string }>("select id from suppliers"), [driver] = await b.db<{ id: string }>("select id from drivers"), [bought] = await b.db<{ id: string }>("select id from purchases"), [got] = await b.db<{ id: string }>("select id from purchase_items");
+    tries.push(
+      () => a.owner("saveSupplier", { id: supplier.id, name: "Stolen" }),
+      () => a.owner("savePurchase", { requestId: uuid(), supplierId: supplier.id, receivedOn: today(), items: [{ stockItemId: a.hinge.items[0], qty: 1 }] }),
+      () => a.owner("saveCosts", { purchaseId: bought.id, costs: [] }),
+      () => a.owner("cancelPurchase", { id: bought.id, reason: "Not mine" }),
+      () => a.owner("returnPurchase", { requestId: uuid(), purchaseId: bought.id, items: [{ itemId: got.id, qty: 1 }], settle: "balance" }),
+      () => a.owner("saveDriver", { id: driver.id, name: "Stolen" }),
+      () => a.owner("saveDelivery", { billId: bill.id, delivery: {} }),
+      () => sell(a.owner, { customerId: a.ramesh, lines: [a.hinges(1)], delivery: { driverId: driver.id } }),
+    );
     for (const [i, t] of tries.entries()) await expect(t(), `try ${i}`).rejects.toThrow();
     expect(await b.owes(b.ramesh)).toBe(5300 - 100);
     expect(await b.stock(b.hinge.items[0])).toBe(99);
@@ -67,7 +81,7 @@ describe("history cannot be rewritten by the app", () => {
     "delete from bills", "update bills set total = 0", "update bill_items set qty = 1", "delete from payments", "update payments set amount = 1",
     "update stock_movements set delta = 1", "delete from stock_movements", "update customer_entries set amount = 1", "delete from customer_entries",
     "update change_log set summary = ''", "delete from change_log", "update stock_items set qty = 5", "update customers set balance = 0",
-    "update credit_notes set total = 0", "delete from counters", "select * from schema_migrations", "update users set role = 'owner'", "update businesses set active = false",
+    "update credit_notes set total = 0", "update supplier_entries set amount = 1", "delete from supplier_entries", "update suppliers set balance = 0", "update purchase_returns set total = 0", "delete from purchase_returns", "update bills set sale_type = 'retail'", "delete from counters", "select * from schema_migrations", "update users set role = 'owner'", "update businesses set active = false",
   ])("%s", async (sql) => {
     await expect(a.db(sql)).rejects.toThrow(/permission denied/);
   });

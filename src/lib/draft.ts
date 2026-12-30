@@ -2,9 +2,9 @@
  * A bill while it is being typed. Turns what is in the boxes into amounts, with the same rules the
  * server uses. The server still works everything out again from its own prices and stock.
  */
-import { calcBill, lineGross, sqft, type BillResult, type LineInput } from "./bill-math";
+import { calcBill, lineGross, sqft, type BillResult, type Gst, type LineInput } from "./bill-math";
 import { count, sizeText, type Method } from "./labels";
-import { divRound, num, parseQty, parseRupees, toInput } from "./money";
+import { num, parseQty, parseRupees, toInput } from "./money";
 
 type Size = { id: string; length: number | null; width: number | null; qty: number };
 export type DraftItem = {
@@ -16,36 +16,56 @@ export type DraftLine = {
   stockItemId: string | null;
   /** Another size than the sheet it comes from. Length, width and sheets only matter then */
   cut: boolean; length: string; width: string; sheets: string;
-  qty: string; rate: string; discount: string; pct: boolean;
+  qty: string; rate: string;
 };
 export type DraftPay = { method: Method; amount: string; note: string };
+export type DraftGst = { mode: Gst["mode"]; /** what is typed for "percent" or "amount" */ text: string };
+export type DraftDelivery = { date: string; at: string; driverId: string | null; vehicle: string };
+export const noDelivery: DraftDelivery = { date: "", at: "", driverId: null, vehicle: "" };
 export type Draft = {
-  requestId: string; customerId: string | null; buyer: { name: string; phone: string; address: string };
+  requestId: string;
+  /** The first thing asked. Null until then */
+  saleType: "retail" | "wholesale" | null;
+  /** Empty: today, whatever day it is when the bill is saved */
+  date: string;
+  customerId: string | null; buyer: { name: string; phone: string; address: string };
   /** Only used when the customer is from another state: they took the goods at the shop */
   atShop: boolean;
-  lines: DraftLine[]; discount: string; pct: boolean;
+  lines: DraftLine[]; gst: DraftGst; delivery: DraftDelivery;
   /** An empty amount means "the rest" */
   pay: DraftPay[]; onCredit: boolean;
   note: string; copiedFrom: string | null; heldId: string | null; approvalId: string | null;
 };
 
 export const emptyDraft = (requestId: string): Draft => ({
-  requestId, customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], discount: "", pct: false, pay: [], onCredit: false,
+  requestId, saleType: null, date: "", customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, delivery: noDelivery, pay: [], onCredit: false,
   note: "", copiedFrom: null, heldId: null, approvalId: null,
 });
 export const isEmpty = (d: Draft) => !d.lines.length && !d.customerId && !d.buyer.name && !d.note;
 
 export const newLine = (key: string, item: DraftItem, size: Size | null, qty = "1"): DraftLine => ({
-  key, productId: item.id, stockItemId: size?.id ?? null, cut: !size, length: "", width: "", sheets: "", qty, rate: toInput(item.rate), discount: "", pct: false,
+  key, productId: item.id, stockItemId: size?.id ?? null, cut: !size, length: "", width: "", sheets: "", qty, rate: toInput(item.rate),
 });
 
-/** Amount off, typed in rupees or percent. Null when it cannot be read. */
-export function readDiscount(text: string, isPct: boolean, of: number): number | null {
-  if (!text.trim()) return 0;
-  const v = parseRupees(text); // "2.5" -> 250, which is also 2.5% in hundredths of a percent
-  if (v === null) return null;
-  if (!isPct) return v <= of ? v : null;
-  return v <= 10_000 ? Number(divRound(BigInt(of) * BigInt(v), 10_000n)) : null;
+/** Reads the GST boxes. `of` is the value of the goods. */
+export function readGst(g: DraftGst, of: number): { gst: Gst | null; problem: string } {
+  if (g.mode === "item" || g.mode === "none") return { gst: { mode: g.mode, value: 0 }, problem: "" };
+  const value = parseRupees(g.text.replace("%", "")); // "2.5" -> 250, which is also 2.5% in hundredths of a percent
+  if (value === null) return { gst: null, problem: g.mode === "percent" ? "Enter the GST rate" : "Enter the GST amount" };
+  if (g.mode === "percent" ? value > 4000 : value > of) return { gst: null, problem: g.mode === "percent" ? "GST is at most 40%" : "The GST is more than the goods" };
+  return { gst: { mode: g.mode, value }, problem: "" };
+}
+
+/** A bill kept from before discounts went away. True when it had one, so the person can check the prices. */
+export function hadDiscount(d: Record<string, unknown>): boolean {
+  const typed = (x: unknown) => !!Number((x as { discount?: string } | null)?.discount);
+  return typed(d) || (Array.isArray(d.lines) && d.lines.some(typed));
+}
+/** Puts an older kept bill in today's shape. */
+export function readDraft(old: Record<string, unknown>, requestId: string): Draft {
+  const without = (x: object) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== "discount" && k !== "pct"));
+  const d = { ...emptyDraft(requestId), ...without(old) } as Draft;
+  return { ...d, lines: d.lines.map((l) => without(l) as DraftLine) };
 }
 
 /** How many whole sheets a cut size needs, laid out in a simple grid. The person can type another number. */
@@ -56,16 +76,16 @@ export function sheetsFor(from: { length: number | null; width: number | null },
 }
 
 export type WorkedLine = {
-  line: DraftLine; item: DraftItem | null; size: Size | null; qty: number; rate: number; gross: number; discount: number; net: number; stockQty: number;
+  line: DraftLine; item: DraftItem | null; size: Size | null; qty: number; rate: number; net: number; stockQty: number;
   math: LineInput | null; sizeText: string; detail: string; problem: string; short: string;
 };
 export type Worked = {
-  lines: WorkedLine[]; ready: boolean; bill: BillResult | null; discountProblem: string;
+  lines: WorkedLine[]; ready: boolean; bill: BillResult | null; gst: Gst | null; gstProblem: string;
   pays: { method: Method; amount: number; note: string }[]; payProblem: string; chosen: boolean; paid: number; credit: number; change: number;
 };
 
 function workLine(line: DraftLine, item: DraftItem | null): WorkedLine {
-  const out: WorkedLine = { line, item, size: null, qty: 0, rate: 0, gross: 0, discount: 0, net: 0, stockQty: 0, math: null, sizeText: "", detail: "", problem: "", short: "" };
+  const out: WorkedLine = { line, item, size: null, qty: 0, rate: 0, net: 0, stockQty: 0, math: null, sizeText: "", detail: "", problem: "", short: "" };
   const bad = (problem: string) => ({ ...out, problem });
   if (!item) return bad("This item is no longer on the list. Remove it");
   out.size = item.sizes.find((s) => s.id === line.stockItemId) ?? null;
@@ -90,11 +110,7 @@ function workLine(line: DraftLine, item: DraftItem | null): WorkedLine {
   if (rate === null) return bad("Check the price");
   out.rate = rate;
   out.math = { unit: item.unit, dimUnit: item.dimUnit, length, width, qty, rate, listRate: item.rate, discount: 0, gstBp: item.gstBp };
-  out.gross = lineGross(out.math, rate);
-  const discount = readDiscount(line.discount, line.pct, out.gross);
-  if (discount === null) return bad(line.pct ? "Check the discount" : "The discount is more than the amount");
-  out.math.discount = out.discount = discount;
-  out.net = out.gross - discount;
+  out.net = lineGross(out.math, rate);
   return out;
 }
 
@@ -110,10 +126,9 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   }
   const linesOk = lines.length > 0 && lines.every((l) => !l.problem);
   const net = lines.reduce((a, l) => a + l.net, 0);
-  const off = readDiscount(d.discount, d.pct, net);
-  const discountProblem = off === null ? "Check the discount" : "";
+  const { gst, problem: gstProblem } = readGst(d.gst, net);
   const good = lines.filter((l) => !l.problem);
-  const bill = good.length && off !== null && off <= net ? calcBill({ lines: good.map((l) => l.math!), billDiscount: off, interState }) : null;
+  const bill = good.length ? calcBill({ lines: good.map((l) => l.math!), billDiscount: 0, interState, gst: gst ?? { mode: "none", value: 0 } }) : null;
   const total = bill?.total ?? 0;
 
   let payProblem = "";
@@ -132,18 +147,18 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   const got = all.reduce((a, p) => a + p.amount, 0), change = Math.max(0, got - total);
   if (!payProblem && change > all.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0)) payProblem = "This is more than the bill";
   return {
-    lines, ready: linesOk && !discountProblem, bill, discountProblem, pays: all.filter((p) => p.amount > 0), payProblem,
+    lines, ready: linesOk && !gstProblem, bill, gst, gstProblem, pays: all.filter((p) => p.amount > 0), payProblem,
     chosen: d.pay.length > 0 || d.onCredit || (linesOk && total === 0), paid: got - change, credit: Math.max(0, total - got), change,
   };
 }
 
 /** What the server is sent. */
 export const toBill = (d: Draft, w: Worked, placeState: string | null) => ({
-  requestId: d.requestId, customerId: d.customerId, buyer: d.buyer, placeState,
+  requestId: d.requestId, saleType: d.saleType!, billDate: d.date || null, customerId: d.customerId, buyer: d.buyer, placeState,
   lines: w.lines.map((l) => ({
     productId: l.line.productId, stockItemId: l.line.stockItemId, stockQty: l.math!.unit === "sqft" && l.line.cut && l.size ? l.stockQty : null,
     length: l.math!.unit === "sqft" && l.line.cut ? l.math!.length : null, width: l.math!.unit === "sqft" && l.line.cut ? l.math!.width : null,
-    qty: l.qty, rate: l.rate, discount: l.discount,
+    qty: l.qty, rate: l.rate,
   })),
-  billDiscount: w.bill!.billDiscount, payments: w.pays, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
+  gst: w.gst!, delivery: { date: d.delivery.date || null, at: d.delivery.at, driverId: d.delivery.driverId, vehicle: d.delivery.vehicle }, payments: w.pays, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
 });

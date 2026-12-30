@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { addDays, today } from "@/lib/dates";
-import { booksAreRight, openShop, sell, uuid, type Shop } from "./shop";
+import { addDays, fyOf, today } from "@/lib/dates";
+import { asAdmin, booksAreRight, openShop, sell, uuid, type Shop } from "./shop";
 
 let s: Shop;
 beforeAll(async () => void (s = await openShop()));
@@ -37,6 +37,7 @@ describe("payments", () => {
     await expect(s.worker("savePayments", out)).rejects.toThrow(/Only the owner/);
     await s.owner("savePayments", out);
     expect(await s.owes(s.ramesh)).toBe(owes + 300);
+    expect(await s.due(supplierId)).toBe(-4500000);
     await expect(s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ supplierId, amount: 1, method: "cash", paidOn: today() }] })).rejects.toThrow();
   });
 
@@ -65,24 +66,105 @@ describe("payments", () => {
   });
 });
 
-describe("stock", () => {
-  it("adds goods in, with cost only from the owner", async () => {
-    const { id: supplierId } = await s.owner("saveSupplier", { name: "Verma Hardware" });
-    const before = await s.stock(s.hinge.items[0]);
+describe("purchases", () => {
+  const supplier = async (more = {}) => (await s.owner("saveSupplier", { name: `Supplier ${uuid().slice(0, 6)}`, ...more })).id;
+  const lines = (id: string) => s.db<{ id: string }>("select id from purchase_items where purchase_id = $1 order by line_no", [id]);
+
+  it("adds stock and what the shop owes, with rates only from the owner", async () => {
+    const supplierId = await supplier(), before = await s.stock(s.hinge.items[0]);
     const g = { requestId: uuid(), supplierId, supplierBillNo: "V/12", receivedOn: today(), items: [{ stockItemId: s.hinge.items[0], qty: 50 }] };
-    await expect(s.worker("saveGoodsIn", { ...g, items: [{ ...g.items[0], cost: 3000 }] })).rejects.toThrow(/Only the owner/);
-    const { id } = await s.worker("saveGoodsIn", g);
-    expect((await s.worker("saveGoodsIn", g)).id).toBe(id);
+    await expect(s.worker("savePurchase", { ...g, items: [{ ...g.items[0], cost: 3000 }] })).rejects.toThrow(/Only the owner/);
+    await expect(s.worker("savePurchase", { ...g, gst: { mode: "amount", value: 1 } })).rejects.toThrow(/Only the owner/);
+    const { id, number } = await s.worker("savePurchase", g);
+    expect(number).toBe(`P/${fyOf(today())}/1`);
+    expect(await s.worker("savePurchase", g)).toEqual({ id, number });
     expect(await s.stock(s.hinge.items[0])).toBe(before + 50);
-    await expect(s.worker("saveGoodsIn", { ...g, requestId: uuid(), supplierBillNo: "v/12" })).rejects.toThrow(/already entered/);
-    const [x] = await s.db<{ id: string }>("select id from purchase_items where purchase_id = $1", [id]);
+    expect(await s.due(supplierId)).toBe(0);
+    await expect(s.worker("savePurchase", { ...g, requestId: uuid(), supplierBillNo: "v/12" })).rejects.toThrow(/already entered/);
+
+    // The owner fills in the rate later, then corrects it
+    const [x] = await lines(id);
+    await expect(s.worker("saveCosts", { purchaseId: id, costs: [] })).rejects.toThrow(/Only the owner/);
+    await s.owner("saveCosts", { purchaseId: id, costs: [{ itemId: x.id, cost: 3000 }], gst: { mode: "percent", value: 1800 } });
+    expect(await s.due(supplierId)).toBe(177000); // 1,500 + 18%
     await s.owner("saveCosts", { purchaseId: id, costs: [{ itemId: x.id, cost: 3000 }] });
+    expect(await s.due(supplierId)).toBe(150000);
     const b = await sell(s.worker, { customerId: s.ramesh, lines: [s.hinges(1)] });
     expect(await s.db("select cost from bill_items where bill_id = $1", [b.id])).toEqual([{ cost: 3000 }]);
-    await s.owner("cancelGoodsIn", { id, reason: "Entered twice" });
+
+    await s.owner("savePayments", { requestId: uuid(), direction: "out", lines: [{ supplierId, amount: 100000, method: "bank", paidOn: today() }] });
+    expect(await s.due(supplierId)).toBe(50000);
+    await s.owner("cancelPurchase", { id, reason: "Entered twice" });
     expect(await s.stock(s.hinge.items[0])).toBe(before - 1);
+    expect(await s.due(supplierId)).toBe(-100000); // they hold the shop's money
+    await expect(s.owner("cancelPurchase", { id, reason: "Again" })).rejects.toThrow(/already/);
   });
 
+  it("numbers have no gap, and a typed GST amount is kept", async () => {
+    const supplierId = await supplier({ opening: 7000 });
+    const go = (more = {}) => s.owner("savePurchase", { requestId: uuid(), supplierId, receivedOn: today(), items: [{ stockItemId: s.hinge.items[0], qty: 10, cost: 1005 }, { stockItemId: s.ply.items[1], qty: 1 }], ...more });
+    await expect(go({ gst: { mode: "amount", value: 10051 } })).rejects.toThrow(/more than the goods/);
+    const one = await go({ gst: { mode: "amount", value: 1833 } }), two = await go();
+    expect(Number(two.number.split("/")[2])).toBe(Number(one.number.split("/")[2]) + 1);
+    expect(await s.db("select taxable, gst, gst_bp, round_off, total from purchases where id = $1", [one.id])).toEqual([{ taxable: 10050, gst: 1833, gst_bp: 1800, round_off: 17, total: 11900 }]);
+    expect(await s.due(supplierId)).toBe(7000 + 11900 + 10100); // halves of a rupee go up
+    await s.owner("saveSupplier", { id: supplierId, name: "Renamed", opening: 0 });
+    expect(await s.due(supplierId)).toBe(22000);
+    await expect(s.worker("saveSupplier", { id: supplierId, name: "Renamed", opening: 5 })).rejects.toThrow(/Only the owner/);
+  });
+
+  it("sends goods back with their own number, in parts that add up", async () => {
+    const supplierId = await supplier(), left = await s.stock(s.ply.items[1]);
+    const { id } = await s.owner("savePurchase", { requestId: uuid(), supplierId, receivedOn: today(), gst: { mode: "percent", value: 1800 }, items: [{ stockItemId: s.ply.items[1], qty: 3, cost: 33333 }] });
+    const owed = await s.due(supplierId), [x] = await lines(id);
+    const back = (qty: number, more = {}) => s.owner("returnPurchase", { requestId: uuid(), purchaseId: id, items: [{ itemId: x.id, qty }], settle: "balance", ...more });
+    await expect(s.worker("returnPurchase", { requestId: uuid(), purchaseId: id, items: [{ itemId: x.id, qty: 1 }], settle: "balance" })).rejects.toThrow(/Only the owner/);
+    await expect(back(4)).rejects.toThrow(/Only 3 sheets can go back/);
+    const requestId = uuid(), one = await back(1, { requestId });
+    expect(one.number).toBe(`PR/${fyOf(today())}/1`);
+    expect(await back(1, { requestId })).toEqual(one); // pressed twice
+    expect(await s.due(supplierId)).toBe(owed - one.total);
+    expect(await s.stock(s.ply.items[1])).toBe(left + 2);
+    await expect(s.owner("cancelPurchase", { id, reason: "Wrong" })).rejects.toThrow(/sent back/);
+    await expect(s.owner("saveCosts", { purchaseId: id, costs: [] })).rejects.toThrow(/sent back/);
+
+    const two = await back(2, { settle: "refund", method: "cash" });
+    expect(one.total + two.total).toBe(owed);
+    expect(await s.due(supplierId)).toBe(owed - one.total); // money came back, so only the first one lowers it
+    const [pay] = await s.db<{ id: string }>("select id from payments where purchase_return_id = $1 and direction = 'in'", [two.id]);
+    await s.owner("cancelPayment", { id: pay.id, reason: "Cheque bounced" });
+    expect(await s.due(supplierId)).toBe(0);
+    await expect(back(1)).rejects.toThrow(/Only 0/);
+  });
+
+  it("needs a rate and the goods on the shelf before they go back", async () => {
+    const p = await s.product({ name: "Handles" });
+    const { id } = await s.worker("savePurchase", { requestId: uuid(), supplierId: await supplier(), receivedOn: today(), items: [{ stockItemId: p.items[0], qty: 5 }] });
+    const [x] = await lines(id), back = () => s.owner("returnPurchase", { requestId: uuid(), purchaseId: id, items: [{ itemId: x.id, qty: 4 }], settle: "balance" });
+    await expect(back()).rejects.toThrow(/Enter the rate of Handles/);
+    await s.owner("saveCosts", { purchaseId: id, costs: [{ itemId: x.id, cost: 100 }] });
+    await sell(s.owner, { customerId: s.ramesh, lines: [{ productId: p.id, stockItemId: p.items[0], qty: 2, rate: 10000 }] });
+    await expect(back()).rejects.toThrow(/Only 3 pieces of Handles in stock/);
+  });
+
+  it("leaves purchases and payments from before supplier accounts out of the balance", async () => {
+    const supplierId = await supplier(), [u] = await s.db<{ id: string }>("select id from users where role = 'owner'");
+    const [old, pay] = await asAdmin(async (tx) => {
+      const id = await tx.insert("purchases", { business_id: s.businessId, request_id: uuid(), supplier_id: supplierId, received_on: today(), created_by: u.id });
+      await tx.insert("purchase_items", { business_id: s.businessId, purchase_id: id, line_no: 1, stock_item_id: s.hinge.items[0], qty: 2, cost: 5000 });
+      await tx.insert("stock_movements", { business_id: s.businessId, stock_item_id: s.hinge.items[0], delta: 2, kind: "goods_in", purchase_id: id, user_id: u.id });
+      return [id, await tx.insert("payments", { business_id: s.businessId, request_id: uuid(), number: "PV/x", direction: "out", supplier_id: supplierId, amount: 900, method: "cash", paid_on: today(), created_by: u.id })];
+    });
+    await s.owner("cancelPayment", { id: pay, reason: "Mistake" });
+    const [x] = await lines(old);
+    await s.owner("saveCosts", { purchaseId: old, costs: [{ itemId: x.id, cost: 6000 }] });
+    expect(await s.due(supplierId)).toBe(0);
+    const r = await s.owner("returnPurchase", { requestId: uuid(), purchaseId: old, items: [{ itemId: x.id, qty: 1 }], settle: "balance" });
+    expect([r.total, await s.due(supplierId)]).toEqual([6000, -6000]);
+  });
+});
+
+describe("stock", () => {
   it("corrects a count with a reason, and keeps the history", async () => {
     await s.worker("correctStock", { stockItemId: s.ply.items[0], counted: 38, reason: "Broken" });
     expect(await s.stock(s.ply.items[0])).toBe(38);
@@ -99,7 +181,7 @@ describe("stock", () => {
 
   it("will not remove a size that still has stock", async () => {
     const p = { id: s.ply.id, name: "BWP ply 18 mm", unit: "sqft" as const, dimUnit: "ft" as const, word: "sheet", rate: 11000, gstBp: 1800 };
-    await expect(s.owner("saveProduct", { ...p, sizes: [{ id: s.ply.items[0], length: 8, width: 4 }] })).rejects.toThrow(/still has 5/);
+    await expect(s.owner("saveProduct", { ...p, sizes: [{ id: s.ply.items[0], length: 8, width: 4 }] })).rejects.toThrow(/still has \d/);
     await expect(s.worker("saveProduct", { ...p, sizes: [] })).rejects.toThrow(/Only the owner/);
   });
 });

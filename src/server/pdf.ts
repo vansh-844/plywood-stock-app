@@ -137,28 +137,33 @@ const quantity = (l: BillLine, qty: number) => (l.unit === "sqft" ? `${num(sqft(
 
 export function billPdf(shop: Shop, b: Bill): Promise<Buffer> {
   return make(`Bill ${b.number}`, (d) => {
-    head(d, shop, shop.gstin ? "TAX INVOICE" : "BILL", [["Bill number", b.number], ["Date", fullDay(b.day)], ["Place of supply", `${STATES[b.placeState]} (${b.placeState})`], ["Reverse charge", "No"]]);
+    const plain = b.gstMode === "none";
+    head(d, shop, shop.gstin && !plain ? "TAX INVOICE" : "BILL", [["Bill number", b.number], ["Date", fullDay(b.day)], ...(b.saleType ? [["Sale", b.saleType === "wholesale" ? "Wholesale" : "Retail"] as [string, string]] : []),
+      ...(b.deliveryDate ? [["Delivery date", fullDay(b.deliveryDate)] as [string, string]] : []), ...(plain ? [] : ([["Place of supply", `${STATES[b.placeState]} (${b.placeState})`], ["Reverse charge", "No"]] as [string, string][]))]);
     if (b.status === "cancelled") {
       d.font("b").fontSize(12).fillColor("#A33B00").text(`CANCELLED: ${b.cancelReason}`, L, d.y);
       d.y += 6;
     }
     party(d, "Bill to", b);
+    const driver = [b.driverName, b.driverPhone && phoneText(b.driverPhone), b.vehicle].filter(Boolean).join(", ");
+    for (const t of [b.deliveryAt && `Deliver at: ${b.deliveryAt}`, driver && `Driver: ${driver}`]) if (t) d.font("r").fontSize(9).text(t, L, d.y, { width: W });
+    if (b.deliveryAt || driver) d.y += 6;
     const off = b.lines.some((l) => l.discount + l.billDiscount > 0);
-    const cols: Col[] = [{ head: "", w: 22 }, { head: "Item", w: off ? 172 : 222 }, { head: "HSN", w: 45 }, { head: "Quantity", w: 72, right: true }, { head: "Rate", w: 52, right: true },
-      ...(off ? [{ head: "Discount", w: 50, right: true }] : []), { head: "GST", w: 35, right: true }, { head: "Taxable value", w: 75, right: true }];
-    table(d, cols, b.lines.map((l, i) => [String(i + 1), describe(l, l.qty), l.hsn, quantity(l, l.qty), rupees(l.rate, true), ...(off ? [rupees(l.discount + l.billDiscount, true)] : []), pct(l.gstBp), rupees(l.taxable, true)]));
+    const cols: Col[] = [{ head: "", w: 22 }, { head: "Item", w: (off ? 172 : 222) + (plain ? 35 : 0) }, { head: "HSN", w: 45 }, { head: "Quantity", w: 72, right: true }, { head: "Rate", w: 52, right: true },
+      ...(off ? [{ head: "Discount", w: 50, right: true }] : []), ...(plain ? [] : [{ head: "GST", w: 35, right: true }]), { head: plain ? "Amount" : "Taxable value", w: 75, right: true }];
+    table(d, cols, b.lines.map((l, i) => [String(i + 1), describe(l, l.qty), l.hsn, quantity(l, l.qty), rupees(l.rate, true), ...(off ? [rupees(l.discount + l.billDiscount, true)] : []), ...(plain ? [] : [pct(l.gstBp)]), rupees(l.taxable, true)]));
     const paid = b.payments.filter((p) => p.atSale);
     totals(d, [
       ...(off ? ([["Items", rupees(b.gross, true)], ["Discount", "-" + rupees(b.lineDiscount + b.billDiscount, true)]] as [string, string][]) : []),
-      ["Taxable value", rupees(b.taxable, true)],
-      ...((b.interState ? [["IGST", rupees(b.igst, true)]] : [["CGST", rupees(b.cgst, true)], ["SGST", rupees(b.sgst, true)]]) as [string, string][]),
+      [plain ? "Goods" : "Taxable value", rupees(b.taxable, true)],
+      ...((plain ? [] : b.interState ? [["IGST", rupees(b.igst, true)]] : [["CGST", rupees(b.cgst, true)], ["SGST", rupees(b.sgst, true)]]) as [string, string][]),
       ...(b.roundOff ? ([["Rounding", rupees(b.roundOff, true)]] as [string, string][]) : []),
     ], ["Total", inr(b.total)]);
     d.font("r").fontSize(9).text(amountInWords(b.total), L, d.y, { width: W });
     d.font("b").text([...paid.map((p) => `${METHOD_NAME[p.method]} ${inr(p.amount)}`), b.credit ? `On credit ${inr(b.credit)}` : ""].filter(Boolean).join("    "), { width: W });
     d.y += 8;
-    taxTable(d, b.lines, b.interState);
-    sign(d, shop, [b.note, shop.billFooter].filter(Boolean).join("\n"));
+    if (!plain) taxTable(d, b.lines, b.interState);
+    sign(d, shop, [b.note && `Remarks: ${b.note}`, shop.billFooter].filter(Boolean).join("\n"));
   });
 }
 
@@ -172,7 +177,7 @@ export function creditNotePdf(shop: Shop, n: NonNullable<Awaited<ReturnType<type
       rows.map(({ i, l }, k) => [String(k + 1), describe(l, i.qty), l.hsn, quantity(l, i.qty), pct(l.gstBp), rupees(i.taxable, true)]));
     totals(d, [["Taxable value", rupees(n.taxable, true)], ...((b.interState ? [["IGST", rupees(n.igst, true)]] : [["CGST", rupees(n.cgst, true)], ["SGST", rupees(n.sgst, true)]]) as [string, string][]),
       ...(n.roundOff ? ([["Rounding", rupees(n.roundOff, true)]] as [string, string][]) : [])], ["Total", inr(n.total)]);
-    d.font("r").fontSize(9).text(amountInWords(n.total), L, d.y, { width: W }).font("b").text(n.settle === "refund" ? "Money given back" : "Taken off the customer's dues", { width: W });
+    d.font("r").fontSize(9).text(amountInWords(n.total), L, d.y, { width: W }).font("b").text(n.settle === "refund" ? "Money given back" : "Taken off what they owe", { width: W });
     d.y += 8;
     taxTable(d, rows.map(({ i, l }) => ({ ...i, gstBp: l.gstBp })), b.interState);
     sign(d, shop, n.reason);
@@ -196,7 +201,7 @@ export const ENTRY_NAME: Record<string, string> = { opening: "Dues on the first 
 export function statementPdf(shop: Shop, a: NonNullable<Awaited<ReturnType<typeof account>>>, from: string, to: string): Promise<Buffer> {
   return make(`Statement ${a.customer.name}`, (d) => {
     head(d, shop, "STATEMENT", [["From", fullDay(from)], ["To", fullDay(to)]]);
-    party(d, "Customer", a.customer);
+    party(d, "Party", a.customer);
     const before = a.rows.filter((r) => r.day < from).at(-1)?.after ?? 0;
     const rows = a.rows.filter((r) => r.day >= from && r.day <= to);
     const end = rows.at(-1)?.after ?? before;

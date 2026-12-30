@@ -4,14 +4,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, Icon, Mark, type IconName } from "./icons";
 
-type Place = { href: string; label: string; icon: IconName; owns: string[]; owner?: true; more?: { href: string; label: string }[] };
+type Place = { href: string; label: string; icon: IconName; owns: string[]; owner?: true; more?: { href: string; label: string; owner?: true }[] };
 /** `more` are the other pages of a place. A laptop shows them under the open place. */
 const PLACES: Place[] = [
-  { href: "/", label: "Bill", icon: "bill", owns: ["/bills"], more: [{ href: "/bills", label: "All bills" }] },
-  { href: "/customers", label: "Customers", icon: "customers", owns: [] },
-  { href: "/payments", label: "Payments", icon: "payments", owns: ["/suppliers"] },
-  { href: "/stock", label: "Stock", icon: "stock", owns: [], more: [{ href: "/stock/goods-in", label: "Goods received" }] },
-  { href: "/today", label: "Today", icon: "today", owns: ["/changes", "/gst"], owner: true, more: [{ href: "/gst", label: "GST file" }, { href: "/changes", label: "Who changed what" }] },
+  { href: "/", label: "Sales", icon: "bill", owns: ["/bills", "/returns"], more: [{ href: "/bills/new", label: "New bill" }, { href: "/returns", label: "Sale returns" }] },
+  { href: "/purchases", label: "Purchase", icon: "truck", owns: ["/purchase-returns"], more: [{ href: "/purchases/new", label: "New purchase" }, { href: "/purchase-returns", label: "Purchase returns", owner: true }] },
+  { href: "/customers", label: "Parties", icon: "customers", owns: ["/suppliers"] },
+  { href: "/payments", label: "Payments", icon: "payments", owns: [] },
+  { href: "/stock", label: "Stock", icon: "stock", owns: [] },
+  { href: "/today", label: "Today", icon: "today", owns: ["/changes", "/gst", "/ok"], owner: true, more: [{ href: "/gst", label: "GST file" }, { href: "/changes", label: "Who changed what" }] },
 ];
 
 /** Bottom menu on a phone, side menu on a laptop. The number shows requests for the owner or answers for a worker. */
@@ -49,18 +50,18 @@ export function Nav({ shopId, shop, user, owner, admin, waiting }: { shopId: str
         <span className="max-md:hidden"><Mark /></span>
         <span className="block min-w-0 truncate text-[14px] leading-5 font-semibold text-muted md:line-clamp-3 md:text-[16.5px] md:font-bold md:whitespace-normal md:text-white">{shop}</span>
       </div>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 flex h-[var(--menu)] border-t border-line bg-white px-1.5 pt-1.5 pb-[env(safe-area-inset-bottom)] md:static md:h-auto md:flex-col md:gap-[3px] md:border-0 md:bg-transparent md:p-0">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 flex h-[var(--menu)] border-t border-line bg-white px-1 pt-1.5 pb-[env(safe-area-inset-bottom)] md:static md:h-auto md:flex-col md:gap-[3px] md:border-0 md:bg-transparent md:p-0">
         {PLACES.filter((p) => !p.owner || owner).map((p) => {
-          const on = [p.href, ...p.owns].some(under), count = n > 0 && p.label === (owner ? "Today" : "Bill"), sub = on ? p.more?.find((m) => under(m.href)) : undefined;
+          const on = [p.href, ...p.owns].some(under), count = n > 0 && p.label === (owner ? "Today" : "Sales"), sub = on ? p.more?.find((m) => under(m.href)) : undefined;
           return (
             <div key={p.href} className="min-w-0 max-md:flex-1">
               <Link href={p.href} aria-current={on && !sub ? "page" : on ? "true" : undefined}
-                className={`relative flex flex-col items-center gap-[3px] pt-1 text-[13px] leading-[18px] md:min-h-[46px] md:flex-row md:gap-3 md:rounded-xl md:px-3 md:py-0 md:text-[16.5px] md:hover:text-white ${on ? "font-bold text-ink md:text-white" : "font-semibold text-muted md:font-medium md:text-pine-ink"} ${on && !sub ? "md:bg-white/14" : ""}`}>
-                <span className={`flex h-8 w-14 items-center justify-center rounded-2xl md:h-auto md:w-auto ${on ? "bg-ink text-white md:bg-transparent" : ""}`}><Icon name={p.icon} size={22} weight={on ? 2.2 : 1.9} /></span>
+                className={`relative flex flex-col items-center gap-[3px] pt-1 text-[13px] leading-[18px] max-md:tracking-[-0.02em] md:min-h-[46px] md:flex-row md:gap-3 md:rounded-xl md:px-3 md:py-0 md:text-[16.5px] md:hover:text-white ${on ? "font-bold text-ink md:text-white" : "font-semibold text-muted md:font-medium md:text-pine-ink"} ${on && !sub ? "md:bg-white/14" : ""}`}>
+                <span className={`flex h-8 w-full max-w-14 items-center justify-center rounded-2xl md:h-auto md:w-auto ${on ? "bg-ink text-white md:bg-transparent" : ""}`}><Icon name={p.icon} size={22} weight={on ? 2.2 : 1.9} /></span>
                 <span className="md:flex-1">{p.label}</span>
                 {count && <span className="absolute top-0.5 left-1/2 ml-2.5 h-5 min-w-5 rounded-full bg-badge px-1.5 text-center text-[13px] leading-5 font-bold text-ink md:static md:ml-0">{n}<span className="sr-only"> waiting</span></span>}
               </Link>
-              {on && p.more?.map((m) => (
+              {on && p.more?.filter((m) => !m.owner || owner).map((m) => (
                 <Link key={m.href} href={m.href} aria-current={sub === m ? "page" : undefined} className={`ml-[33px] flex min-h-11 items-center rounded-xl px-3 text-[15.5px] hover:text-white max-md:hidden ${sub === m ? "bg-white/14 font-bold text-white" : "font-medium text-pine-ink"}`}>{m.label}</Link>
               ))}
             </div>

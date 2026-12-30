@@ -1,14 +1,15 @@
 import "server-only";
 import { z } from "zod";
-import { whyBlocked } from "@/lib/block";
-import { calcBill, lineGross, returnShare, toRupee, type LineInput } from "@/lib/bill-math";
+import { overLimit } from "@/lib/block";
+import { calcBill, returnShare, toRupee, type LineInput } from "@/lib/bill-math";
+import { fullDay } from "@/lib/dates";
 import { NAME_NEEDED_FROM } from "@/lib/gst";
 import { count, METHOD_NAME, pct, sizeText } from "@/lib/labels";
 import { inr } from "@/lib/money";
 import { action, isOwner, lockBusiness, log, mayPayOut, nextNumber, ownerByPin, type Ctx } from "../context";
 import { UserError } from "../db";
 import * as f from "../inputs";
-import { oldestDue } from "../queries";
+import { readDelivery } from "./delivery";
 import { sha256 } from "../secrets";
 
 const lineInput = z.object({
@@ -32,8 +33,15 @@ export const billInput = z.object({
   /** The state on the bill. Only the customer's own state or the shop's state. */
   placeState: f.state.nullable().default(null),
   lines: z.array(lineInput).min(1, "Add an item first").max(200),
+  /** Discounts are no longer given. Anything but 0 comes from an old screen and is refused */
   billDiscount: f.paise.default(0),
+  saleType: z.enum(["retail", "wholesale"], "Choose retail or wholesale"),
+  /** Null: today */
+  billDate: f.day.nullable().default(null),
+  gst: f.gst(["item", "percent", "amount", "none"]).default({ mode: "item", value: 0 }),
+  delivery: f.delivery.default({ date: null, at: "", driverId: null, vehicle: "" }),
   payments: z.array(z.object({ method: f.method, amount: f.amount, note: f.text().default("") })).max(8).default([]),
+  /** "Remarks" on the screen */
   note: f.text(300).default(""),
   copiedFrom: f.id.nullable().default(null),
   heldId: f.id.nullable().default(null),
@@ -44,14 +52,23 @@ export const billInput = z.object({
 });
 type BillInput = z.output<typeof billInput>;
 
-export type Reason = { kind: "discount" | "credit" | "stock"; value: number; text: string };
+export type Reason = { kind: "limit" | "discount" | "credit" | "stock"; value: number; text: string };
 
 /** Works out the whole bill from the database's own prices, stock and limits. Saves nothing. */
 async function prepare(ctx: Ctx, input: BillInput) {
   const { tx } = ctx;
-  const shop = await tx.one("select state_code, max_due_days from businesses where id = $1", [ctx.businessId]);
+  const shop = await tx.one("select state_code from businesses where id = $1", [ctx.businessId]);
   const customer = input.customerId ? await tx.maybe("select * from customers where id = $1", [input.customerId]) : null;
-  if (input.customerId && !customer?.active) throw new UserError("Choose the customer again");
+  const noun = input.saleType === "wholesale" ? "party" : "customer";
+  if (input.customerId && !customer?.active) throw new UserError(`Choose the ${noun} again`);
+  if (input.saleType === "wholesale" && !customer) throw new UserError("Choose the party", { code: "customer" });
+  if (input.billDiscount || input.lines.some((l) => l.discount)) throw new UserError("Discounts are no longer given. Load this page again");
+  const day = input.billDate ?? ctx.today;
+  if (day > ctx.today) throw new UserError("The bill date is in the future", { code: "date" });
+  // An earlier month may already be reported for GST
+  if (day.slice(0, 7) < ctx.today.slice(0, 7) && !isOwner(ctx)) throw new UserError("Only the owner can date a bill in an earlier month", { code: "date" });
+  if (day < "2000-01-01") throw new UserError("Check the bill date", { code: "date" });
+  const delivery = await readDelivery(ctx, input.delivery);
 
   const products = new Map((await tx.many("select * from products where id = any($1)", [input.lines.map((l) => l.productId)])).map((p) => [p.id, p]));
   const stock = new Map((await tx.many("select * from stock_items where product_id = any($1)", [input.lines.map((l) => l.productId)])).map((s) => [s.id, s]));
@@ -82,7 +99,6 @@ async function prepare(ctx: Ctx, input: BillInput) {
       }
     }
     const math: LineInput = { unit: p.unit, dimUnit: p.dim_unit, length, width, qty: l.qty, rate: l.rate, listRate: p.rate, discount: l.discount, gstBp: p.gst_bp };
-    if (!problem && l.discount > lineGross(math, l.rate)) problem = "The discount is more than the amount";
     if (problem) wrong[i] = problem;
     return { p, s, length, width, stockQty, cut, math };
   });
@@ -94,16 +110,16 @@ async function prepare(ctx: Ctx, input: BillInput) {
   if (place !== home && place !== shop.state_code) throw new UserError("Choose the state again");
   let calc;
   try {
-    calc = calcBill({ lines: good.map((l) => l.math), billDiscount: input.billDiscount, interState: place !== shop.state_code });
+    calc = calcBill({ lines: good.map((l) => l.math), billDiscount: 0, interState: place !== shop.state_code, gst: input.gst });
   } catch {
-    throw new UserError("The discount is more than the bill");
+    throw new UserError("The GST is more than the goods");
   }
 
   const buyer = {
     name: customer?.name ?? input.buyer.name ?? "", phone: customer?.phone || (input.buyer.phone ?? ""),
     address: customer?.address || (input.buyer.address ?? ""), gstin: customer?.gstin ?? null,
   };
-  if (!buyer.gstin && calc.taxable >= NAME_NEEDED_FROM && (!buyer.name || !buyer.address))
+  if (input.gst.mode !== "none" && !buyer.gstin && calc.taxable >= NAME_NEEDED_FROM && (!buyer.name || !buyer.address))
     throw new UserError("For ₹50,000 or more, the bill needs the buyer's name and address", { code: "address" });
 
   // Extra cash is change to give back, so it is not recorded as received
@@ -121,19 +137,17 @@ async function prepare(ctx: Ctx, input: BillInput) {
   const payments = pays.filter((p) => p.amount > 0);
   const paid = payments.reduce((a, p) => a + p.amount, 0);
   const credit = calc.total - paid;
-  if (credit > 0 && !customer) throw new UserError(`${inr(credit)} is not paid. Choose a customer to give credit`, { code: "customer" });
+  if (credit > 0 && !customer) throw new UserError(`${inr(credit)} is not paid. Choose a ${noun} to give credit`, { code: "customer" });
 
-  // No OK or PIN gets past these
-  if (customer) {
-    const account = { name: customer.name, balance: customer.balance, creditLimit: customer.credit_limit, oldestDays: await oldestDue(ctx, customer.id) };
-    const why = whyBlocked(account, credit, shop.max_due_days);
-    if (why.length) throw new UserError(`Bill blocked. ${why.join(" ")}`, { code: "blocked" });
-  }
-
+  // Everything here needs the owner's OK. An owner gives it by saving again after the warning
   const reasons: Reason[] = [];
+  if (customer) {
+    const over = overLimit({ name: customer.name, balance: customer.balance, creditLimit: customer.credit_limit }, credit);
+    if (over) reasons.push({ kind: "limit", value: over.owes, text: over.text });
+  }
   const u = ctx.user;
   if (!isOwner(ctx) && calc.discountBp > u.max_discount_bp)
-    reasons.push({ kind: "discount", value: calc.discountBp, text: `The discount is ${pct(calc.discountBp)}. ${u.name}'s limit is ${pct(u.max_discount_bp)}.` });
+    reasons.push({ kind: "discount", value: calc.discountBp, text: `The price is ${pct(calc.discountBp)} below normal. ${u.name}'s limit is ${pct(u.max_discount_bp)}.` });
   if (customer && !isOwner(ctx) && u.max_credit_per_bill != null && credit > u.max_credit_per_bill)
     reasons.push({ kind: "credit", value: customer.balance + credit, text: `${inr(credit)} goes on credit. ${u.name}'s limit for one bill is ${inr(u.max_credit_per_bill)}.` });
   const need = new Map<string, number>();
@@ -143,12 +157,15 @@ async function prepare(ctx: Ctx, input: BillInput) {
     if (n > l.s!.qty)
       reasons.push({ kind: "stock", value: n - l.s!.qty, text: `Only ${count(Math.max(0, l.s!.qty), l.p.word)} of ${[l.p.name, sizeText(l.s!, l.p.dim_unit)].filter(Boolean).join(", ")} in stock. This bill needs ${n}.` });
   }
-  return { customer, buyer, place, interState: place !== shop.state_code, calc, lines: good, payments, paid, credit, change, reasons };
+  return { customer, buyer, day, delivery, place, interState: place !== shop.state_code, calc, lines: good, payments, paid, credit, change, reasons };
 }
 
-/** Changes when anything the owner agreed to changes. Payments may differ, since credit is checked by amount. */
+/** The owner said yes to this much. Stock can change on its own. */
+const covers = (yes: Reason, r: Reason) => yes.kind === r.kind && (r.kind === "stock" || r.value <= yes.value);
+
+/** Changes when anything the owner agreed to changes. Payments may differ, since credit is checked by amount. Delivery and remarks may too. */
 const contentHash = (i: BillInput) =>
-  sha256(JSON.stringify([i.customerId, i.placeState, i.billDiscount, i.lines.map((l) => [l.productId, l.stockItemId, l.stockQty, l.length, l.width, l.qty, l.rate, l.discount])]));
+  sha256(JSON.stringify([i.customerId, i.placeState, i.saleType, i.billDate, i.gst.mode, i.gst.value, i.lines.map((l) => [l.productId, l.stockItemId, l.stockQty, l.length, l.width, l.qty, l.rate])]));
 
 export const saveBill = action({
   input: billInput,
@@ -171,16 +188,16 @@ export const saveBill = action({
           `select a.*, u.name as owner_name from approvals a join users u on u.id = a.decided_by
             where a.id = $1 and a.status = 'allowed' and a.requested_by = $2`, [input.approvalId, ctx.user.id]);
         const covered = a && a.content_hash === contentHash(input) &&
-          b.reasons.every((r) => (a.reasons as Reason[]).some((x) => x.kind === r.kind && (r.kind === "stock" || r.value <= x.value)));
+          b.reasons.every((r) => (a.reasons as Reason[]).some((x) => covers(x, r)));
         if (!covered) return { needsOk: texts };
         approver = { id: a.decided_by, name: a.owner_name };
       } else return { needsOk: texts };
     }
 
-    const { number, fy, seq } = await nextNumber(ctx, "bill");
+    const { number, fy, seq } = await nextNumber(ctx, "bill", b.day);
     const { calc } = b;
     const billId = await tx.insert("bills", {
-      business_id, request_id: input.requestId, number, fy, seq, bill_date: ctx.today, created_by: ctx.user.id,
+      business_id, request_id: input.requestId, number, fy, seq, bill_date: b.day, sale_type: input.saleType, gst_mode: input.gst.mode, ...b.delivery, created_by: ctx.user.id,
       approved_by: approver?.id, approved_for: approver ? b.reasons.map((r) => r.text).join(" ") : undefined,
       customer_id: b.customer?.id, customer_name: b.buyer.name, customer_phone: b.buyer.phone, customer_address: b.buyer.address, customer_gstin: b.buyer.gstin,
       place_state: b.place, inter_state: b.interState,
@@ -194,25 +211,25 @@ export const saveBill = action({
         business_id, bill_id: billId, line_no: i + 1, product_id: l.p.id, stock_item_id: l.s?.id, stock_qty: l.s ? l.stockQty : 0, cut: l.cut,
         name: l.p.name, hsn: l.p.hsn, unit: l.p.unit, word: l.p.word, uqc: l.p.unit === "sqft" ? "SQF" : l.p.uqc, dim_unit: l.p.dim_unit,
         length: l.length, width: l.width, qty: l.math.qty, rate: l.math.rate, list_rate: l.p.rate, gross: r.gross, discount: r.discount,
-        bill_discount: r.billDiscount, taxable: r.taxable, gst_bp: l.p.gst_bp, cgst: r.cgst, sgst: r.sgst, igst: r.igst, cost: l.p.last_cost,
+        bill_discount: r.billDiscount, taxable: r.taxable, gst_bp: r.gstBp, cgst: r.cgst, sgst: r.sgst, igst: r.igst, cost: l.p.last_cost,
       });
       if (l.s && l.stockQty)
         await tx.insert("stock_movements", { business_id, stock_item_id: l.s.id, delta: -l.stockQty, kind: "sale", bill_id: billId, user_id: ctx.user.id });
     }
-    const entry = { business_id, customer_id: b.customer?.id, entry_date: ctx.today, bill_id: billId, user_id: ctx.user.id };
+    const entry = { business_id, customer_id: b.customer?.id, entry_date: b.day, bill_id: billId, user_id: ctx.user.id };
     if (b.customer && calc.total) await tx.insert("customer_entries", { ...entry, kind: "bill", amount: calc.total });
     for (const [i, p] of b.payments.entries()) {
       const payment_id = await tx.insert("payments", {
         business_id, request_id: input.requestId, line_no: i, direction: "in", customer_id: b.customer?.id, amount: p.amount, method: p.method,
-        paid_on: ctx.today, note: p.note, bill_id: billId, at_sale: true, created_by: ctx.user.id,
+        paid_on: b.day, note: p.note, bill_id: billId, at_sale: true, created_by: ctx.user.id,
       });
       if (b.customer) await tx.insert("customer_entries", { ...entry, kind: "payment_in", amount: -p.amount, payment_id });
     }
     if (b.customer && !b.customer.address && b.buyer.address) await tx.many("update customers set address = $2 where id = $1", [b.customer.id, b.buyer.address]);
     if (input.approvalId) await tx.many("update approvals set status = 'used', bill_id = $2 where id = $1 and status = 'allowed'", [input.approvalId, billId]);
     if (input.heldId) await tx.many("delete from held_bills where id = $1", [input.heldId]);
-    await log(ctx, "bill", `Bill ${number} for ${b.buyer.name || "a walk-in"}, ${inr(calc.total)}` +
-      (b.credit ? `, ${inr(b.credit)} on credit` : "") + (calc.discountBp ? `, ${pct(calc.discountBp)} off` : ""),
+    await log(ctx, "bill", `Bill ${number} for ${b.buyer.name || "a walk-in"}, ${inr(calc.total)}` + (b.day === ctx.today ? "" : `, dated ${fullDay(b.day)}`) +
+      (b.credit ? `, ${inr(b.credit)} on credit` : "") + (calc.discountBp ? `, ${pct(calc.discountBp)} below the normal price` : "") + (input.gst.mode === "none" ? ", no GST" : ""),
       { id: billId, link: `/bills/${billId}`, approvedBy: approver?.name, detail: b.reasons.length ? b.reasons : undefined });
     return { saved: { id: billId, number, total: calc.total, paid: b.paid, credit: b.credit, change: b.change } as SavedBill };
   },
@@ -248,14 +265,16 @@ export const askOwner = action({
     const heldId = await hold(ctx, held);
     await ctx.tx.many("update approvals set status = 'refused' where held_id = $1 and status in ('waiting', 'allowed')", [heldId]);
     const who = b.buyer.name || "a walk-in", first = b.reasons[0].kind;
-    const headline = first === "discount" ? `${ctx.user.name} wants to give ${who} ${pct(b.calc.discountBp)} off`
+    const headline = first === "limit" ? `${ctx.user.name} asks to bill ${who} over the credit limit`
+      : first === "discount" ? `${ctx.user.name} wants to sell to ${who} ${pct(b.calc.discountBp)} below the normal price`
       : first === "credit" ? `${ctx.user.name} wants to give ${who} ${inr(b.credit)} credit`
       : `${ctx.user.name} wants to sell more than the stock shows`;
     const id = await ctx.tx.insert("approvals", {
       business_id: ctx.businessId, held_id: heldId, requested_by: ctx.user.id, content_hash: contentHash(bill), reasons: JSON.stringify(b.reasons), headline,
+      customer_id: b.customer?.id, total: b.calc.total,
       facts: `Bill of ${inr(b.calc.total)}. ${b.reasons.map((r) => r.text).join(" ")}`,
     });
-    return { id, heldId };
+    return { id, heldId, headline };
   },
 });
 export const decideApproval = action({
@@ -368,9 +387,9 @@ export const returnItems = action({
       });
       if (b.customer_id) await tx.insert("customer_entries", { ...entry, bill_id: null, kind: "payment_out", amount: total, payment_id });
     }
-    await log(ctx, "return", `Return ${number} on bill ${b.number}, ${inr(total)}, ` +
+    await log(ctx, "return", `Sale return ${number} on bill ${b.number}, ${inr(total)}, ` +
       (input.settle === "refund" ? `money given back by ${METHOD_NAME[input.method]}` : "taken off what they owe") + (input.restock ? "" : ". Damaged, not put back in stock"),
-      { id, link: `/bills/${b.id}`, approvedBy: approver?.name });
+      { id, link: `/returns/${id}`, approvedBy: approver?.name });
     return { id, number, total };
   },
 });

@@ -44,7 +44,7 @@ export class Tx {
     return (await this.client.query(sql + back, keys.map((k) => row[k]))).rows[0]?.id;
   }
 }
-const NO_ID = new Set(["stock_movements", "customer_entries", "change_log"]);
+const NO_ID = new Set(["stock_movements", "customer_entries", "supplier_entries", "change_log"]);
 
 /**
  * Runs work for one business, saved whole or not at all. The database only shows this business's rows.

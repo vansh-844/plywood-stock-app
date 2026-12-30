@@ -7,7 +7,7 @@ import { call, useCall, type Out } from "@/ui/call";
 import { Icon } from "@/ui/icons";
 
 type Kind = "products" | "customers";
-const NAME: Record<Kind, string> = { products: "Items and stock", customers: "Customers and dues" };
+const NAME: Record<Kind, string> = { products: "Items and stock", customers: "Parties and dues" };
 
 /** Checks the whole sheet first. Only a sheet with no mistakes can be saved. */
 export function ImportForm() {
@@ -24,7 +24,7 @@ export function ImportForm() {
     );
   const steps = [
     <><a className="font-semibold underline underline-offset-4" href={`/api/files/example/${kind}`} download>Download the example sheet</a> and open it in Excel.</>,
-    <>Fill it in with your own {kind === "products" ? "items, one row for each size" : "customers and what they owe"}. Keep the first row.</>,
+    <>Fill it in with your own {kind === "products" ? "items, one row for each size" : "parties and what they owe"}. Keep the first row.</>,
     <>Copy the rows in Excel and paste them here, or save as CSV and choose the file.</>,
   ];
   return (

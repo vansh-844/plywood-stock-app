@@ -9,7 +9,7 @@ import { Icon, Pic, type IconName } from "@/ui/icons";
 export const metadata: Metadata = { title: "Who changed what" };
 
 /** The picture of a line, by the page it opens */
-const PICS: [string, IconName][] = [["/bills", "bill"], ["/customers", "customers"], ["/payments", "payments"], ["/stock/goods-in", "truck"], ["/stock", "stock"], ["/suppliers", "truck"], ["/today", "lock"], ["/settings/people", "user"], ["/settings", "shop"]];
+const PICS: [string, IconName][] = [["/bills", "bill"], ["/returns", "ret"], ["/purchase-returns", "ret"], ["/purchases", "truck"], ["/customers", "customers"], ["/payments", "payments"], ["/stock", "stock"], ["/suppliers", "truck"], ["/today", "lock"], ["/settings/people", "user"], ["/settings", "shop"]];
 
 export default async function Page({ searchParams }: PageProps<"/changes">) {
   const p = await searchParams, q = String(p.q ?? ""), before = Math.trunc(Number(p.before)) || undefined;

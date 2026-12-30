@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyDraft, newLine, readDiscount, sheetsFor, workOut, type Draft, type DraftItem } from "@/lib/draft";
+import { emptyDraft, hadDiscount, newLine, readDraft, readGst, sheetsFor, toBill, workOut, type Draft, type DraftItem } from "@/lib/draft";
 import { pgConfig } from "@/lib/pg-config";
 
 const ply: DraftItem = { id: "p", name: "Ply", unit: "sqft", dimUnit: "ft", word: "sheet", allowFraction: false, rate: 11000, gstBp: 1800, sizes: [{ id: "s", length: 8, width: 4, qty: 5 }] };
@@ -15,8 +15,8 @@ describe("a bill while it is typed", () => {
     expect(w.bill?.total).toBe(25_090_00); // 21,262.50 + 18% = 25,089.75
   });
   it("names what is wrong and does not count that line", () => {
-    const w = workOut(draft({ lines: [sheet("1.5"), sheet("", {}), sheet("1", { rate: "x" }), sheet("1", { discount: "99999" }), sheet("1")] }), items, false);
-    expect(w.lines.map((l) => l.problem)).toEqual(["Use a whole number", "Enter how many", "Check the price", "The discount is more than the amount", ""]);
+    const w = workOut(draft({ lines: [sheet("1.5"), sheet("", {}), sheet("1", { rate: "x" }), sheet("1")] }), items, false);
+    expect(w.lines.map((l) => l.problem)).toEqual(["Use a whole number", "Enter how many", "Check the price", ""]);
     expect(w.ready).toBe(false);
     expect(w.bill?.gross).toBe(3_520_00);
   });
@@ -24,11 +24,26 @@ describe("a bill while it is typed", () => {
     const w = workOut(draft({ lines: [sheet("3"), sheet("3")] }), items, false);
     expect(w.lines.map((l) => l.short)).toEqual(["", "Only 5 sheets in stock"]);
   });
-  it("reads a discount in rupees or percent", () => {
-    expect(readDiscount("", false, 100)).toBe(0);
-    expect(readDiscount("2.5", true, 100_000)).toBe(2_500);
-    expect(readDiscount("100.01", true, 100_000)).toBeNull();
-    expect(readDiscount("12", false, 1_199)).toBeNull();
+  it("reads GST as a rate or an amount, or leaves it out", () => {
+    expect(readGst({ mode: "percent", text: "2.5%" }, 100)).toEqual({ gst: { mode: "percent", value: 250 }, problem: "" });
+    expect(readGst({ mode: "percent", text: "41" }, 100).problem).toMatch(/at most 40%/);
+    expect(readGst({ mode: "amount", text: "2" }, 199).problem).toMatch(/more than the goods/);
+    expect(readGst({ mode: "amount", text: "" }, 199).problem).toBe("Enter the GST amount");
+    const go = (mode: "item" | "percent" | "amount" | "none", text = "") => workOut(draft({ lines: [sheet("1")], gst: { mode, text } }), items, false); // 3,520
+    expect([go("item"), go("percent", "5"), go("amount", "100.50"), go("none")].map((w) => w.bill?.total)).toEqual([4_154_00, 3_696_00, 3_621_00, 3_520_00]);
+    expect(go("amount", "")).toMatchObject({ ready: false, gstProblem: "Enter the GST amount" });
+  });
+  it("opens a bill kept from when discounts were given, without the discount", () => {
+    const old = { requestId: "x", lines: [{ ...sheet("1"), discount: "10", pct: true }], discount: "", pct: false, pay: [], customerId: "c" };
+    expect(hadDiscount(old)).toBe(true);
+    expect(hadDiscount({ ...old, lines: [{ ...sheet("1"), discount: "", pct: false }] })).toBe(false);
+    const d = readDraft(old, "new");
+    expect(d).toMatchObject({ requestId: "x", customerId: "c", saleType: null, gst: { mode: "item" } });
+    expect(JSON.stringify(d)).not.toContain("discount");
+  });
+  it("sends the kind of sale, the date and the delivery", () => {
+    const d = draft({ saleType: "wholesale", date: "", lines: [sheet("1")], delivery: { date: "", at: "Site", driverId: null, vehicle: "" } });
+    expect(toBill(d, workOut(d, items, false), null)).toMatchObject({ saleType: "wholesale", billDate: null, gst: { mode: "item", value: 0 }, delivery: { date: null, at: "Site" } });
   });
   it("works out full sheets for a cut size, either way round", () => {
     const from = { length: 8, width: 4 };

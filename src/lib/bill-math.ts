@@ -5,6 +5,7 @@
  * Order: size x count x rate -> line discount -> share of the bill discount -> tax -> rupee rounding.
  * Tax is worked out per line in paise. Only the final total is rounded to a rupee.
  */
+import { GST_RATES } from "./gst";
 import { divRound } from "./money";
 
 export type Unit = "sqft" | "each";
@@ -29,10 +30,16 @@ export type LineResult = {
   discount: number;
   billDiscount: number;
   taxable: number;
+  /** the rate used, in hundredths of a percent */
+  gstBp: number;
   cgst: number;
   sgst: number;
   igst: number;
 };
+
+/** GST on a bill: each item's own rate, one rate for all of it, an amount typed in rupees, or none. */
+export const GST_MODES = ["item", "percent", "amount", "none"] as const;
+export type Gst = { mode: (typeof GST_MODES)[number]; /** the rate for "percent", the paise for "amount" */ value: number };
 
 export type BillResult = {
   lines: LineResult[];
@@ -89,14 +96,20 @@ export function taxOn(taxable: number, gstBp: number, interState: boolean) {
   return { cgst: half, sgst: half, igst: 0 };
 }
 
+/** The rate behind a typed amount. The usual rate when it is within a rupee of it, so the GST file keeps clean groups. */
+export function rateOf(taxable: number, tax: number): number {
+  if (!taxable) return 0;
+  return GST_RATES.find((r) => Math.abs(Number(divRound(BigInt(taxable) * BigInt(r), 10_000n)) - tax) <= 100) ?? Number(divRound(BigInt(tax) * 10_000n, BigInt(taxable)));
+}
+
 export function toRupee(paise: number): number {
   return Math.floor((paise + 50) / 100) * 100;
 }
 
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 
-/** Throws only on a discount larger than what it is taken from. */
-export function calcBill(input: { lines: LineInput[]; billDiscount: number; interState: boolean }): BillResult {
+/** Throws only on a discount larger than what it is taken from, or on GST larger than the goods. */
+export function calcBill(input: { lines: LineInput[]; billDiscount: number; interState: boolean; gst?: Gst }): BillResult {
   const gross = input.lines.map((l) => lineGross(l, l.rate));
   const net = input.lines.map((l, i) => {
     if (l.discount > gross[i]) throw new RangeError("line discount");
@@ -105,10 +118,20 @@ export function calcBill(input: { lines: LineInput[]; billDiscount: number; inte
   if (input.billDiscount > sum(net, (x) => x)) throw new RangeError("bill discount");
   const shares = split(input.billDiscount, net);
 
-  const lines = input.lines.map((l, i): LineResult => {
-    const taxable = net[i] - shares[i];
-    return { gross: gross[i], discount: l.discount, billDiscount: shares[i], taxable, ...taxOn(taxable, l.gstBp, input.interState) };
-  });
+  const taxables = net.map((n, i) => n - shares[i]), all = sum(taxables, (x) => x), gst = input.gst ?? { mode: "item", value: 0 };
+  let taxes: (Pick<LineResult, "gstBp" | "cgst" | "sgst" | "igst">)[];
+  if (gst.mode === "amount") {
+    if (gst.value > all) throw new RangeError("gst");
+    const gstBp = rateOf(all, gst.value), half = Math.ceil(gst.value / 2);
+    const part = (n: number) => split(n, taxables), none = taxables.map(() => 0);
+    const [c, s, i] = input.interState ? [none, none, part(gst.value)] : [part(half), part(gst.value - half), none];
+    taxes = taxables.map((_, k) => ({ gstBp, cgst: c[k], sgst: s[k], igst: i[k] }));
+  } else
+    taxes = taxables.map((t, i) => {
+      const gstBp = gst.mode === "none" ? 0 : gst.mode === "percent" ? gst.value : input.lines[i].gstBp;
+      return { gstBp, ...taxOn(t, gstBp, input.interState) };
+    });
+  const lines = input.lines.map((l, i): LineResult => ({ gross: gross[i], discount: l.discount, billDiscount: shares[i], taxable: taxables[i], ...taxes[i] }));
 
   const t = {
     gross: sum(lines, (l) => l.gross),
@@ -135,4 +158,14 @@ export function calcBill(input: { lines: LineInput[]; billDiscount: number; inte
 export function returnShare(amount: number, sold: number, before: number, qty: number): number {
   const upTo = (q: number) => Number(divRound(BigInt(amount) * thousandths(q), thousandths(sold)));
   return upTo(before + qty) - upTo(before);
+}
+
+/** What a purchase costs. `cost` is for one sheet or piece. Null when a cost is missing. */
+export function calcPurchase(lines: { qty: number; cost: number | null }[], gst: Gst) {
+  const parts = lines.map((l) => (l.cost === null ? 0 : Number(divRound(BigInt(l.cost) * thousandths(l.qty), 1000n))));
+  const taxable = sum(parts, (x) => x);
+  if (gst.mode === "amount" && gst.value > taxable) throw new RangeError("gst");
+  const taxes = gst.mode === "amount" ? split(gst.value, parts) : parts.map((p) => Number(divRound(BigInt(p) * BigInt(gst.mode === "percent" ? gst.value : 0), 10_000n)));
+  const tax = sum(taxes, (x) => x), total = toRupee(taxable + tax);
+  return { lines: parts.map((p, i) => ({ taxable: p, gst: taxes[i] })), taxable, gst: tax, gstBp: gst.mode === "amount" ? rateOf(taxable, tax) : gst.mode === "percent" ? gst.value : 0, roundOff: total - taxable - tax, total };
 }

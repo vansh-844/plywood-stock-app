@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { add, another, matches, openCustomer, openItem, owner, pickCustomer, worker } from "./help";
+import { add, another, matches, newBill, openCustomer, openItem, owner, pickCustomer, worker } from "./help";
 
 test("a sale with the keyboard, part paid, then the account and stock are right", async ({ page }) => {
   await owner(page, 1);
+  await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
+  await page.getByRole("button", { name: /^Wholesale/ }).click();
   await add(page, "18 bwp 8x4", 6);
   await add(page, "kabza", 12); // hinge, the way people say it
   await expect(page.getByTestId("total")).toHaveText("₹25,559"); // 21,120 + 540, 18% GST
+  await expect(page.getByText("50 sheets in stock").filter({ visible: true })).toBeVisible();
   await pickCustomer(page, "ramesh con");
   await page.getByRole("button", { name: "UPI" }).click();
   await page.keyboard.type("10000");
@@ -19,6 +22,7 @@ test("a sale with the keyboard, part paid, then the account and stock are right"
   expect((await (await pdf).response())!.headers()["content-type"]).toBe("application/pdf");
 
   await page.getByRole("button", { name: "Next bill" }).click();
+  await page.getByRole("button", { name: /^Retail/ }).click();
   await expect(page.getByRole("combobox", { name: "Add an item" })).toBeFocused();
   await openCustomer(page, "Ramesh Contractor");
   await expect(page.getByTestId("balance")).toHaveText("₹29,136");
@@ -30,13 +34,13 @@ test("a worker over the limit asks the owner, who allows it from another screen"
   await owner(page, 2);
   await worker(page);
   await expect(page.getByRole("link", { name: "Today" })).toHaveCount(0);
+  await newBill(page);
   await add(page, "mortise", 1);
-  await page.getByRole("textbox", { name: "Discount on Mortise lock set" }).fill("10");
-  await page.getByRole("button", { name: /Discount on Mortise lock set is in rupees/ }).click();
+  await page.getByRole("textbox", { name: "Price of Mortise lock set" }).fill("1305");
   await page.getByRole("button", { name: "Cash" }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
   const box = page.getByRole("dialog", { name: "This needs the owner's OK" });
-  await expect(box).toContainText("The discount is 10%. Suresh's limit is 5%.");
+  await expect(box).toContainText("The price is 10% below normal. Suresh's limit is 5%.");
   await box.getByLabel("Owner's PIN").fill("1111");
   await box.getByRole("button", { name: /Save with/ }).click();
   await expect(box.getByRole("alert")).toHaveText("That is not the owner's PIN");
@@ -45,13 +49,12 @@ test("a worker over the limit asks the owner, who allows it from another screen"
 
   const boss = await another(browser, 2);
   await boss.goto("/today");
-  await expect(boss.getByRole("heading", { name: "Suresh wants to give a walk-in 10% off" })).toBeVisible();
+  await expect(boss.getByRole("heading", { name: "Suresh wants to sell to a walk-in 10% below the normal price" })).toBeVisible();
   await boss.getByRole("button", { name: "Allow" }).click();
   await expect(boss.getByRole("button", { name: "Allow" })).toHaveCount(0);
 
   await page.goto("/");
-  await expect(page.getByText("Owner said yes")).toBeVisible();
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("link", { name: /Owner said yes/ }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
   await page.getByRole("link", { name: "Open this bill" }).click();
@@ -61,6 +64,7 @@ test("a worker over the limit asks the owner, who allows it from another screen"
 
 test("selling more than the stock warns the owner", async ({ page }) => {
   await owner(page, 3);
+  await newBill(page);
   await add(page, "mr 6 mm", 5);
   await expect(page.getByText("Only 3 sheets in stock").filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Cash" }).click();
@@ -74,6 +78,7 @@ test("selling more than the stock warns the owner", async ({ page }) => {
 
 test("a bill is not saved twice when the answer gets lost", async ({ page }) => {
   await owner(page, 4);
+  await newBill(page);
   await add(page, "fevicol", 1);
   await page.getByRole("button", { name: "Cash" }).click();
   let lost = 0;
@@ -88,22 +93,26 @@ test("a bill is not saved twice when the answer gets lost", async ({ page }) => 
   await expect(page.getByLabel("Count of Fevicol SH 5 kg")).toHaveValue("1");
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: "Bill 26-27/4 is saved" })).toBeVisible();
-  await page.goto("/bills");
+  await page.goto("/bills"); // the old address still works
+  await expect(page.getByTestId("sales")).toContainText("2 bills, ₹1,865");
+  await page.goto("/?q=26-27/");
   await expect(page.getByRole("main").getByRole("link", { name: /26-27\// })).toHaveCount(4);
 });
 
 test("hold a bill, serve someone else, open it again, and copy an old one", async ({ page }) => {
   await owner(page, 5);
+  await newBill(page, "Wholesale");
   await add(page, "blockboard", 2);
   await pickCustomer(page, "sunita");
   await page.getByRole("button", { name: "Hold this bill" }).click();
   await expect(page.getByText("Bill held")).toBeVisible();
+  await page.getByRole("button", { name: /^Retail/ }).click();
   await add(page, "nails", 1.5);
   await page.getByRole("button", { name: "Open", exact: true }).click(); // holds the nails by itself
   await expect(page.getByLabel("Count of Blockboard 19 mm")).toHaveValue("2");
   await expect(page.getByText("Sunita Interiors").first()).toBeVisible();
   await expect(page.getByText(/Walk-in, ₹/)).toBeVisible();
-  await page.goto("/bills?q=26-27/1");
+  await page.goto("/?q=26-27/1");
   await page.getByRole("main").getByRole("link", { name: /Imran/ }).click();
   await page.getByRole("link", { name: "Make a new bill like this" }).click();
   await expect(page.getByText("Copied from bill 26-27/1 at today's prices.")).toBeVisible();
@@ -112,6 +121,7 @@ test("hold a bill, serve someone else, open it again, and copy an old one", asyn
 
 test("cancel a bill and keep the money on the account", async ({ page }) => {
   await owner(page, 6);
+  await newBill(page, "Wholesale");
   await add(page, "mortise", 1);
   await pickCustomer(page, "gupta");
   await expect(page.getByLabel("Where do the goods go?")).toHaveValue("home");
@@ -208,19 +218,19 @@ test("a new item, goods in, cost hidden from workers, and a corrected count", as
   await page.getByRole("button", { name: "Save item" }).click();
   await expect(page.getByRole("heading", { name: "Teak door 35 mm" })).toBeVisible();
 
-  await page.goto("/stock/goods-in/new");
+  await page.goto("/purchases/new");
   await page.getByRole("combobox", { name: "Supplier" }).fill("yamuna");
   await page.getByRole("option", { name: /Yamuna/ }).click();
   await page.getByLabel("Their bill number").fill("YT-881");
   await page.getByRole("combobox", { name: "Add what came in" }).fill("teak");
   await page.keyboard.press("Enter");
   await page.keyboard.type("6");
-  await page.getByLabel("Cost per door").fill("3100");
-  await page.getByRole("button", { name: "Add to stock" }).click();
+  await page.getByLabel("Rate per door").fill("3100");
+  await page.getByRole("button", { name: "Save purchase" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Bill YT-881 from Yamuna Timber Traders is already entered" })).toBeVisible();
   await page.getByLabel("Their bill number").fill("YT-900");
-  await page.getByRole("button", { name: /Add to stock|Save it anyway/ }).click();
-  await expect(page.getByRole("heading", { name: "From Yamuna Timber Traders" })).toBeVisible();
+  await page.getByRole("button", { name: /Save purchase|Save it anyway/ }).click();
+  await expect(page.getByRole("heading", { name: "Purchase P/26-27/2" })).toBeVisible();
 
   await worker(page);
   await openItem(page, "Teak door 35 mm");
@@ -262,7 +272,7 @@ test("a lost phone: added with a code, then removed", async ({ page, browser }) 
   await other.getByRole("button", { name: "Suresh" }).click();
   for (const k of "1234") await other.getByRole("button", { name: k, exact: true }).click();
   await other.getByRole("button", { name: "Open" }).click();
-  await expect(other.getByRole("heading", { name: "New bill" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Sales", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await page.locator(".row", { hasText: "Suresh's phone" }).getByRole("button", { name: "Remove" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
@@ -274,7 +284,7 @@ test("a lost phone: added with a code, then removed", async ({ page, browser }) 
 
 test("owner pages and files are closed to workers and to other shops", async ({ page, browser }) => {
   await owner(page, 12);
-  await page.goto("/bills");
+  await page.goto("/?q=imran");
   const bill = (await page.getByRole("main").getByRole("link", { name: /Imran/ }).getAttribute("href"))!;
   const month = new Date().toISOString().slice(0, 7);
   const gst = await page.request.get(`/api/files/gst/${month}`);
@@ -287,7 +297,7 @@ test("owner pages and files are closed to workers and to other shops", async ({ 
   await stranger.context().close();
 
   await worker(page);
-  for (const path of ["/today", "/gst", "/changes", "/settings/people", "/settings/shop", "/stock/new"]) {
+  for (const path of ["/today", "/gst", "/changes", "/settings/people", "/settings/shop", "/stock/new", "/purchase-returns"]) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/3100\/$/);
   }
@@ -306,9 +316,9 @@ test("owner adds a worker with limits and changes the shop's details", async ({ 
   await page.getByRole("button", { name: "Add a worker" }).click();
   await page.getByLabel("Name").fill("Raju");
   await page.getByLabel("PIN, 4 to 6 digits").fill("2468");
-  await page.getByLabel(/Discount they can give/).fill("2.5");
+  await page.getByLabel(/below the normal price they can sell/).fill("2.5");
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Discount up to 2.5%")).toBeVisible();
+  await expect(page.getByText("Prices down to 2.5% below normal")).toBeVisible();
   await page.goto("/settings/shop");
   await page.getByLabel("GST number").fill("07AAPFU0939F1ZY");
   await page.getByRole("button", { name: "Save" }).click();
@@ -318,42 +328,146 @@ test("owner adds a worker with limits and changes the shop's details", async ({ 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved. New bills use this.")).toBeVisible();
   await worker(page, "Raju", "2468");
+  await newBill(page);
   await add(page, "fevicol", 1);
   await page.getByRole("button", { name: "Cash" }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: "Bill A/26-27/4 is saved" })).toBeVisible();
 });
 
-test("a customer over the days limit or the credit limit gets no bill", async ({ page }) => {
+test("a party over the credit limit needs an override, asked for by link and allowed after signing in", async ({ page, browser }) => {
   await owner(page, 15);
-  await page.goto("/settings/shop");
-  await page.getByLabel("Days limit for dues").fill("45");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved. New bills use this.")).toBeVisible();
+  await worker(page);
+  await newBill(page, "Wholesale");
+  await add(page, "mortise", 7);
+  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+  await page.getByRole("button", { name: /Save bill/ }).click();
+  await expect(page.getByText("Choose the party")).toBeVisible();
+  await pickCustomer(page, "ramesh kumar");
+  await expect(page.getByText("Ramesh Kumar would owe ₹11,977. The credit limit is ₹10,000. Take ₹1,977 more now.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Request override" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /ask the owner/ }).click();
+  const link = new URL((await page.getByRole("link", { name: "Send on WhatsApp" }).getAttribute("href"))!);
+  expect(link.origin + link.pathname).toBe("https://wa.me/919000000001");
+  const text = link.searchParams.get("text")!, ok = text.match(/http:\S+$/)![0];
+  expect(text).toContain("Suresh asks to bill Ramesh Kumar over the credit limit");
+
+  await page.goto(ok); // the worker cannot answer it themselves
+  await expect(page.getByText("Only the owner can open this")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow" })).toHaveCount(0);
+
+  const boss = await (await browser.newContext()).newPage();
+  await boss.goto(ok);
+  await expect(boss).toHaveURL(/sign-in\?next=/);
+  await boss.getByLabel("Phone number").fill("9000000015");
+  await boss.getByLabel("Password").fill("demo-1234");
+  await boss.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(boss.getByRole("heading", { name: "Override request" })).toBeVisible();
+  await expect(boss.getByText("₹11,977").first()).toBeVisible();
+  await boss.getByRole("button", { name: "Allow" }).click();
+  await expect(boss.getByText("Allowed by Malik ji. Suresh can save the bill now")).toBeVisible();
+  await boss.context().close();
 
   await page.goto("/");
-  await add(page, "mortise", 1);
-  await pickCustomer(page, "ramesh con"); // dues from 75 days ago
-  await expect(page.getByText("Ramesh Contractor has a payment due for 75 days. The most allowed is 45 days.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Bill blocked" })).toBeDisabled();
-  await page.getByRole("link", { name: "Take payment" }).click();
-  await page.getByLabel("Amount").first().fill("13577");
-  await page.getByRole("button", { name: "Save payment, ₹13,577" }).click();
-  await expect(page.getByText("1 payment saved, ₹13,577.")).toBeVisible();
-  await page.goto("/"); // the bill is still there
-  await page.getByRole("button", { name: "Cash" }).click();
-  await expect(page.getByRole("button", { name: /Save bill, ₹1,711/ })).toBeEnabled();
+  await page.getByRole("link", { name: /Owner said yes/ }).click();
+  await page.getByRole("button", { name: "Save bill, ₹11,977" }).click();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+});
 
-  // Within the limit today, but not with this bill on credit
-  await page.getByRole("button", { name: "Change", exact: true }).click();
-  await pickCustomer(page, "ramesh kumar");
-  await page.getByLabel("Count of Mortise lock set").fill("7");
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
-  await expect(page.getByText("Ramesh Kumar would owe ₹11,977. The credit limit is ₹10,000. Take ₹1,977 more now.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Bill blocked" })).toBeDisabled();
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
+test("a bill with its date, remarks, own GST and a new driver, changed later", async ({ page }) => {
+  await owner(page, 25);
+  await newBill(page);
+  await add(page, "kabza", 10); // 450
+  await page.getByRole("button", { name: "GST as an amount" }).click();
+  await page.getByLabel("GST amount").fill("50");
+  await expect(page.getByTestId("total")).toHaveText("₹500");
+  await page.getByRole("button", { name: "GST as a percentage" }).click();
+  await page.getByLabel("GST rate").fill("10");
+  await expect(page.getByTestId("total")).toHaveText("₹495");
+  await page.getByRole("button", { name: "No GST" }).click();
+  await expect(page.getByTestId("total")).toHaveText("₹450");
+  const day = new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel("Bill date").fill(day);
+  await page.getByLabel("Remarks").fill("Call before coming");
+  await page.getByText("Delivery and driver").click();
+  await page.getByLabel("Delivery at").fill("Site 9");
+  await page.getByRole("combobox", { name: "Driver" }).fill("Shyam");
+  await page.getByRole("option", { name: /Add Shyam/ }).click();
+  await page.getByRole("dialog").getByLabel("Phone number").fill("9810000088");
+  await page.getByRole("dialog").getByLabel("Vehicle number").fill("up 16 ab 1234");
+  await page.getByRole("dialog").getByRole("button", { name: "Save driver" }).click();
+  await expect(page.getByRole("button", { name: "UP16AB1234" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Cash" }).click();
-  await page.keyboard.type("1977");
-  await page.getByRole("button", { name: /Save bill/ }).click();
-  await expect(page.getByText("₹1,977 paid, ₹10,000 on credit")).toBeVisible();
+  await page.getByRole("button", { name: "Save bill, ₹450" }).click();
+  await page.getByRole("link", { name: "Open this bill" }).click();
+  await expect(page.getByText("Call before coming")).toBeVisible();
+  await expect(page.getByText("Not added")).toBeVisible();
+  const delivery = page.getByRole("region", { name: "Delivery" });
+  await expect(delivery).toContainText("UP16AB1234");
+  await delivery.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Change" }).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: "Driver" }).fill("raju");
+  await page.getByRole("option", { name: /Raju/ }).first().click();
+  await page.getByRole("button", { name: "HR55A7788" }).click();
+  await page.getByRole("button", { name: "Save delivery" }).click();
+  await expect(delivery).toContainText("HR55A7788");
+  await page.goto(`/?day=${day}&type=retail`);
+  await expect(page.getByTestId("sales")).toContainText("1 retail bill, ₹450");
+  await page.getByRole("link", { name: "Wholesale", exact: true }).click();
+  await expect(page.getByText("No wholesale sales on this day")).toBeVisible();
+});
+
+test("who has to pay now, by each party's own days", async ({ page }) => {
+  await owner(page, 26);
+  await page.goto("/customers?show=due");
+  await expect(page.getByRole("link", { name: /Ramesh Contractor/ })).toContainText("45 days late"); // 75 days old, 30 to pay
+  await expect(page.getByRole("link", { name: /Imran/ })).toContainText("15 days late");
+  await page.getByRole("link", { name: /Imran/ }).click();
+  await page.getByRole("link", { name: "Change details" }).click();
+  await page.getByLabel("Payment days").fill("60");
+  await page.getByRole("button", { name: "Save party" }).click();
+  await expect(page.getByText(/Next due on/)).toBeVisible();
+  await page.goto("/customers?show=due");
+  await expect(page.getByRole("link", { name: /Imran/ })).toHaveCount(0);
+  await page.goto("/settings/shop");
+  await page.getByLabel("Usual payment days").fill("15");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. New bills use this.")).toBeVisible();
+  await page.goto("/customers/new");
+  await expect(page.getByLabel("Payment days")).toHaveValue("15");
+  await page.getByRole("button", { name: "Supplier", exact: true }).click();
+  await page.getByLabel("Name").fill("Delhi Hardware Depot");
+  await page.getByLabel(/What the shop owed them/).fill("2500");
+  await page.getByRole("button", { name: "Save supplier" }).click();
+  await expect(page.getByRole("heading", { name: "Delhi Hardware Depot" })).toBeVisible();
+  await expect(page.getByTestId("balance")).toHaveText("₹2,500");
+});
+
+test("a purchase with rates and GST, paid in part, then some of it sent back", async ({ page }) => {
+  await owner(page, 27);
+  await page.goto("/purchases");
+  await page.getByRole("main").getByRole("link", { name: "New purchase" }).click();
+  await page.getByRole("combobox", { name: "Supplier" }).fill("yamuna");
+  await page.getByRole("option", { name: /Yamuna/ }).click();
+  await page.getByRole("combobox", { name: "Add what came in" }).fill("fevicol");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("10");
+  await page.getByLabel("Rate per tub").fill("900");
+  await page.getByRole("button", { name: "GST as a percentage" }).click();
+  await page.getByRole("button", { name: "Save purchase" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Enter the GST rate" })).toBeVisible();
+  await page.getByLabel("GST rate").fill("18");
+  await expect(page.getByTestId("total")).toHaveText("₹10,620");
+  await page.getByRole("button", { name: "Save purchase" }).click();
+  await expect(page.getByRole("heading", { name: "Purchase P/26-27/2" })).toBeVisible();
+  await page.getByRole("link", { name: "Send items back" }).click();
+  await page.getByLabel(/How many Fevicol/).fill("4");
+  await page.getByRole("button", { name: "Save return, ₹4,248" }).click();
+  await expect(page.getByRole("heading", { name: "Purchase return PR/26-27/1 is saved" })).toBeVisible();
+  await page.goto("/purchase-returns");
+  await page.getByRole("link", { name: /PR\/26-27\/1/ }).click();
+  await page.getByRole("link", { name: "Yamuna Timber Traders" }).click();
+  await expect(page.getByTestId("balance")).toHaveText("₹38,822"); // 32,450 + 10,620 - 4,248
+  await openItem(page, "Fevicol SH 5 kg");
+  await expect(page.getByText("15 tubs").first()).toBeVisible();
 });

@@ -71,6 +71,13 @@ export const Words = ({ name, sub, bad, tags, className }: { name: ReactNode; su
   </span>
 );
 
+/** What the owner said about a held bill. */
+export const Answer = ({ approval }: { approval: string | null }) =>
+  approval === "waiting" ? <span className="tag">Waiting for the owner</span> : approval === "allowed" ? <span className="tag tag-good">Owner said yes</span> : approval === "refused" ? <span className="tag tag-warn">Owner said no</span> : null;
+
+/** Retail or wholesale. Bills from before this was asked have neither. */
+export const SaleTag = ({ type }: { type: "retail" | "wholesale" | null }) => type && <span className="tag capitalize">{type}</span>;
+
 export function Tile({ label, value, note, href }: { label: string; value: string; note?: ReactNode; href?: string }) {
   const inside = (<>
     <span className="flex items-center justify-between gap-2 text-[15px] font-medium text-muted">{label}{href && <Icon name="next" size={18} weight={2.2} />}</span>

@@ -1,21 +1,20 @@
 "use client";
 import { useState } from "react";
-import { workOut, type DraftLine } from "@/lib/draft";
+import { emptyDraft, workOut, type DraftLine } from "@/lib/draft";
 import { count, rateUnit, sizeText } from "@/lib/labels";
 import { inr, parseQty } from "@/lib/money";
 import type { Item } from "@/server/queries";
 import { Field, Problem } from "@/ui/bits";
 import { Dialog } from "@/ui/dialog";
-import { Discount, Num, Rupees, Stepper } from "@/ui/fields";
+import { Num, Rupees, Stepper } from "@/ui/fields";
 
-/** Size, count, price and discount of one line. Handles cut sizes and sizes made to order too. */
+/** Size, count and price of one line, with what is in stock. Handles cut sizes and sizes made to order too. */
 export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
   item: Item; start: DraftLine; isNew: boolean; onSave: (l: DraftLine) => void; onRemove: () => void; onClose: () => void;
 }) {
   const [l, setL] = useState(start), [tried, setTried] = useState(false);
   const set = (more: Partial<DraftLine>) => setL({ ...l, ...more });
-  const w = workOut({ requestId: "", customerId: null, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [l], discount: "", pct: false, pay: [], onCredit: false, note: "", copiedFrom: null, heldId: null, approvalId: null },
-    new Map([[item.id, item]]), false).lines[0];
+  const w = workOut({ ...emptyDraft(""), lines: [l] }, new Map([[item.id, item]]), false).lines[0];
   const step = (by: number) => set({ qty: String(Math.max(1, (parseQty(l.qty) ?? 0) + by)) });
   const area = item.unit === "sqft", full = item.sizes.filter((s) => s.length);
   const many = `How many ${item.word === "kg" ? "kg" : count(2, item.word).slice(2)}`;
@@ -54,12 +53,9 @@ export function LineEditor({ item, start, isNew, onSave, onRemove, onClose }: {
         <div>
           <span aria-hidden className="label">{many}</span>
           <Stepper label={many} inputMode={item.allowFraction ? "decimal" : "numeric"} value={l.qty} onChange={(e) => set({ qty: e.target.value })} onStep={step} />
-          {w.short && <span className="bad mt-1.5">{w.short}</span>}
+          {w.short ? <span className="bad mt-1.5">{w.short}</span> : w.size && <span className="hint mt-1.5 block">{count(w.size.qty, item.word)} in stock</span>}
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
-          <div><span className="label">Discount</span><Discount label="Discount on this item" value={l.discount} pct={l.pct} onChange={set} /></div>
-        </div>
+        <Field label={`Price per ${rateUnit(item.unit, item.word)}`}><Rupees value={l.rate} onChange={(e) => set({ rate: e.target.value })} /></Field>
         {tried && w.problem && <Problem>{w.problem}</Problem>}
         <p className="flex items-baseline justify-between gap-3 px-0.5" aria-live="polite">
           <span className="font-medium text-muted">{w.problem || [w.sizeText, w.detail].filter(Boolean).join(", ") || count(w.qty, item.word)}</span>{" "}

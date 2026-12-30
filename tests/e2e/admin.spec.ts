@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { add, another, openCustomer, owner, phoneOf, superAdmin, worker } from "./help";
+import { add, another, newBill, openCustomer, owner, phoneOf, superAdmin, worker } from "./help";
 
 /** Every demo shop has the same name, so shops made here get their own. */
 async function newShop(page: Page, name: string, phone: string) {
@@ -167,6 +167,7 @@ test("on the counter laptop: signing in as super admin ends the worker's turn, a
 
   // The owner's own things are as before
   const his = await another(browser, 17);
+  await newBill(his);
   await add(his, "fevicol", 1);
   await expect(his.getByTestId("total")).not.toHaveText("₹0");
   await his.context().close();

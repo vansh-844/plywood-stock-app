@@ -98,24 +98,26 @@ describe("two workers at once", () => {
 });
 
 describe("limits and the owner's OK", () => {
-  const off = (n: number) => ({ requestId: uuid(), customerId: null, lines: [s.hinges(10, { rate: 4500 })], billDiscount: n, payments: [{ method: "cash" as const, amount: 100000 }] });
+  const at = (rate: number) => ({ requestId: uuid(), customerId: null, lines: [s.hinges(10, { rate })], payments: [{ method: "cash" as const, amount: 100000 }] });
 
-  it("stops a worker over their discount limit, however the discount is given", async () => {
-    expect((await s.worker("saveBill", off(2250))).saved).toBeTruthy(); // exactly 5%
-    expect((await s.worker("saveBill", off(2251))).needsOk![0]).toMatch(/limit is 5%/);
-    expect((await s.worker("saveBill", { ...off(0), lines: [s.hinges(10, { rate: 4000 })] })).needsOk).toBeTruthy();
-    expect((await s.worker("saveBill", { ...off(0), lines: [s.hinges(10, { discount: 5000 })] })).needsOk).toBeTruthy();
-    expect((await s.owner("saveBill", off(20000))).saved).toBeTruthy();
+  it("stops a worker who goes too far below the normal price", async () => {
+    expect((await s.worker("saveBill", at(4275))).saved).toBeTruthy(); // exactly 5%
+    expect((await s.worker("saveBill", at(4274))).needsOk![0]).toMatch(/below normal. Suresh's limit is 5%/);
+    expect((await s.owner("saveBill", at(2500))).saved).toBeTruthy();
+  });
+  it("takes no discount any more, not even from the owner", async () => {
+    await expect(s.owner("saveBill", { ...at(4500), billDiscount: 100 })).rejects.toThrow(/no longer given/);
+    await expect(s.owner("saveBill", { ...at(4500), lines: [s.hinges(1, { discount: 100 })] })).rejects.toThrow(/no longer given/);
   });
 
   it("accepts the owner's PIN, records who agreed, and locks after five wrong tries", async () => {
-    await expect(s.worker("saveBill", { ...off(9000), ownerPin: "0000" })).rejects.toThrow(/not the owner's PIN/);
-    const r = await s.worker("saveBill", { ...off(9000), ownerPin: OWNER_PIN });
+    await expect(s.worker("saveBill", { ...at(3600), ownerPin: "0000" })).rejects.toThrow(/not the owner's PIN/);
+    const r = await s.worker("saveBill", { ...at(3600), ownerPin: OWNER_PIN });
     const [b] = await s.db<{ name: string; approved_for: string }>("select b.approved_for, u.name from bills b join users u on u.id = b.approved_by where b.id = $1", [r.saved!.id]);
     expect(b.name).toBe("Dad");
     expect(b.approved_for).toMatch(/20%/);
-    for (let i = 0; i < 4; i++) await s.worker("saveBill", { ...off(9000), ownerPin: "0000" }).catch(() => {});
-    await expect(s.worker("saveBill", { ...off(9000), ownerPin: OWNER_PIN })).rejects.toThrow(/Too many/);
+    for (let i = 0; i < 4; i++) await s.worker("saveBill", { ...at(3600), ownerPin: "0000" }).catch(() => {});
+    await expect(s.worker("saveBill", { ...at(3600), ownerPin: OWNER_PIN })).rejects.toThrow(/Too many/);
     await asAdmin((tx) => tx.many("update users set locked_until = null"));
   });
 
@@ -126,13 +128,13 @@ describe("limits and the owner's OK", () => {
   });
 
   it("lets the owner allow it from Today, for that exact bill, once", async () => {
-    const bill = off(9000);
+    const bill = at(3600);
     const ask = await s.worker("askOwner", { bill, held: { label: "Walk-in", total: 0, draft: {} } });
     const save = (more = {}) => s.worker("saveBill", { ...bill, approvalId: ask.id, heldId: ask.heldId, ...more });
     expect((await save()).needsOk).toBeTruthy(); // not answered yet
     await expect(s.worker("decideApproval", { id: ask.id, allow: true })).rejects.toThrow(/Only the owner/);
     await s.owner("decideApproval", { id: ask.id, allow: true });
-    expect((await save({ billDiscount: 12000 })).needsOk).toBeTruthy(); // changed after the OK
+    expect((await save({ lines: [s.hinges(10, { rate: 3000 })] })).needsOk).toBeTruthy(); // changed after the OK
     expect((await save()).saved).toBeTruthy();
     expect((await save({ requestId: uuid() })).needsOk).toBeTruthy(); // cannot be used again
     expect(await s.db("select 1 from held_bills where id = $1", [ask.heldId])).toHaveLength(0);
@@ -148,54 +150,116 @@ describe("limits and the owner's OK", () => {
   });
 });
 
-describe("a blocked customer", () => {
+describe("a party over the credit limit", () => {
+  beforeAll(async () => void (await s.owner("correctStock", { stockItemId: s.hinge.items[0], counted: 500, reason: "Miscounted" })));
   const cash = (amount: number) => [{ method: "cash" as const, amount }];
-  const shopDays = (maxDueDays: number | null | undefined) =>
-    s.owner("saveShop", { name: "Test Ply", address: "", phone: "", gstin: "", stateCode: "07", billFooter: "", defaultCreditLimit: 2500000, billPrefix: "", maxDueDays });
-  const refused = async (customerId: string, more: object, why: RegExp) => {
-    const bill = { requestId: uuid(), customerId, lines: [s.hinges(2)], ...more }; // 106
-    const n = (await s.db("select 1 from bills")).length;
-    await expect(s.worker("saveBill", bill)).rejects.toThrow(why);
-    await expect(s.worker("saveBill", { ...bill, ownerPin: OWNER_PIN })).rejects.toThrow(why);
-    await expect(s.worker("askOwner", { bill, held: { label: "x", total: 0, draft: {} } })).rejects.toThrow(why);
-    await expect(s.owner("saveBill", { ...bill, ownerOk: true })).rejects.toThrow(why);
-    expect(await s.db("select 1 from bills")).toHaveLength(n);
-  };
+  const small = async (creditLimit: number, more = {}) => (await s.owner("saveCustomer", { name: `Limit ${uuid().slice(0, 6)}`, creditLimit, ...more })).id;
 
-  it("cannot go over the credit limit, not even with the owner's OK", async () => {
-    const { id } = await s.owner("saveCustomer", { name: "Small limit", creditLimit: 10000 });
-    await refused(id, {}, /would owe ₹106. The credit limit is ₹100. Take ₹6 more now/);
-    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(600) }); // exactly the limit
-    await refused(id, {}, /would owe ₹206/);
-    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(10600) }); // at the limit, nothing added
+  it("gets no bill from a worker, until the owner says yes", async () => {
+    const id = await small(10000), bill = { requestId: uuid(), customerId: id, lines: [s.hinges(2)] }; // 106
+    const n = (await s.db("select 1 from bills")).length;
+    const why = /would owe ₹106. The credit limit is ₹100. Take ₹6 more now/;
+    expect((await s.worker("saveBill", bill)).needsOk![0]).toMatch(why);
+    expect((await s.worker("saveBill", { ...bill, ownerOk: true })).needsOk![0]).toMatch(why); // only an owner can say that
+    expect((await s.owner("saveBill", bill)).needsOk![0]).toMatch(why);
+    await expect(s.worker("saveBill", { ...bill, ownerPin: "0000" })).rejects.toThrow(/not the owner's PIN/);
+    expect(await s.db("select 1 from bills")).toHaveLength(n);
+    expect((await s.worker("saveBill", { ...bill, ownerPin: OWNER_PIN })).saved).toBeTruthy();
+    // 6 rupees less than the limit leaves room for exactly nothing more
+    const exact = await small(10000);
+    await sell(s.worker, { customerId: exact, lines: [s.hinges(2)], payments: cash(600) });
+    await sell(s.worker, { customerId: exact, lines: [s.hinges(2)], payments: cash(10600) });
   });
 
-  it("gets no bill at all while they already owe more than the limit", async () => {
-    const { id } = await s.owner("saveCustomer", { name: "Limit cut", creditLimit: 50000 });
+  it("asks even when the bill is paid in full, while they already owe more than the limit", async () => {
+    const id = await small(50000);
     await sell(s.worker, { customerId: id, lines: [s.hinges(2)] });
     await s.owner("saveCustomer", { id, name: "Limit cut", creditLimit: 10000 });
-    await refused(id, { payments: cash(10600) }, /owes ₹106. The credit limit is ₹100/);
-    await s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId: id, amount: 600, method: "cash", paidOn: today() }] });
-    await sell(s.worker, { customerId: id, lines: [s.hinges(2)], payments: cash(10600) });
+    const bill = { customerId: id, lines: [s.hinges(2)], payments: cash(10600) };
+    expect((await s.worker("saveBill", { requestId: uuid(), ...bill })).needsOk![0]).toMatch(/owes ₹106. The credit limit is ₹100/);
+    await sell(s.owner, { ...bill, ownerOk: true });
   });
 
-  it("gets no bill when a payment is due for more days than the owner allows", async () => {
-    const late = async (days: number) => (await s.owner("saveCustomer", { name: `Late ${days}`, creditLimit: 5000000, opening: 20000, openingDate: addDays(today(), -days) })).id;
-    const [d45, d46] = [await late(45), await late(46)];
-    await sell(s.worker, { customerId: d46, lines: [s.hinges(1)] }); // no days limit yet
-    await expect(s.worker("saveShop", {} as never)).rejects.toThrow();
-    await shopDays(45);
-    await sell(s.worker, { customerId: d45, lines: [s.hinges(1)] });
-    await refused(d46, { payments: cash(10600) }, /due for 46 days. The most allowed is 45 days/);
-    await shopDays(undefined); // an older screen does not send it, so it stays
-    await refused(d46, {}, /46 days/);
+  it("the owner allows or denies the worker's request, for that bill and amount only", async () => {
+    const id = await small(10000), bill = { requestId: uuid(), customerId: id, lines: [s.hinges(4)], payments: cash(5000) }; // 212, 162 on credit
+    const ask = await s.worker("askOwner", { bill, held: { label: "x", total: 0, draft: {} } });
+    expect(ask.headline).toMatch(/^Suresh asks to bill Limit .* over the credit limit$/);
+    expect(await s.db("select customer_id, total from approvals where id = $1", [ask.id])).toEqual([{ customer_id: id, total: 21200 }]);
+    await expect(s.worker("decideApproval", { id: ask.id, allow: true })).rejects.toThrow(/Only the owner/);
+    await s.owner("decideApproval", { id: ask.id, allow: true });
+    expect((await s.worker("saveBill", { ...bill, payments: [], approvalId: ask.id })).needsOk).toBeTruthy(); // a bigger debt
+    expect((await s.worker("saveBill", { ...bill, saleType: "wholesale", approvalId: ask.id })).needsOk).toBeTruthy();
+    expect((await s.worker("saveBill", { ...bill, approvalId: ask.id })).saved).toBeTruthy();
 
-    // Paying the old part is enough. The newer bill is still unpaid
-    await s.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId: d46, amount: 20000, method: "cash", paidOn: today() }] });
-    expect(await s.owes(d46)).toBe(5300);
-    await sell(s.worker, { customerId: d46, lines: [s.hinges(1)] });
-    await shopDays(null);
-    await expect(shopDays(0)).rejects.toThrow(/1 day or more/);
+    const no = await s.worker("askOwner", { bill: { ...bill, requestId: uuid() }, held: { label: "x", total: 0, draft: {} } });
+    await s.owner("decideApproval", { id: no.id, allow: false });
+    expect((await s.worker("saveBill", { ...bill, requestId: uuid(), approvalId: no.id })).needsOk).toBeTruthy();
+  });
+
+  it("late payments never stop a bill", async () => {
+    const id = await small(5000000, { opening: 20000, openingDate: addDays(today(), -200), paymentDays: 1 });
+    await sell(s.worker, { customerId: id, lines: [s.hinges(1)] });
+  });
+});
+
+describe("retail, wholesale, dates, GST and delivery", () => {
+  const cash = [{ method: "cash" as const, amount: 1000000 }];
+  const row = async (id: string) => (await s.db<Record<string, unknown>>("select * from bills where id = $1", [id]))[0];
+
+  it("saves the kind of sale, and wholesale needs a party", async () => {
+    const w = await sell(s.worker, { saleType: "wholesale", customerId: s.ramesh, lines: [s.hinges(1)] });
+    expect((await row(w.id)).sale_type).toBe("wholesale");
+    await expect(sell(s.worker, { saleType: "wholesale", customerId: null, lines: [s.hinges(1)], payments: cash })).rejects.toThrow(/Choose the party/);
+    await expect(s.worker("saveBill", { requestId: uuid(), saleType: undefined, customerId: s.ramesh, lines: [s.hinges(1)] })).rejects.toThrow(/retail or wholesale/);
+  });
+
+  it("puts an earlier date on the bill, its dues and its money, but not a later one", async () => {
+    const day = addDays(today(), -40);
+    const b = await sell(s.owner, { customerId: s.ramesh, billDate: day, lines: [s.hinges(2)], payments: [{ method: "cash", amount: 100 }] });
+    expect((await row(b.id)).bill_date).toBe(day);
+    expect(b.number).toContain(fyOf(day));
+    expect(await s.db("select distinct entry_date as d from customer_entries where bill_id = $1", [b.id])).toEqual([{ d: day }]);
+    expect(await s.db("select paid_on as d from payments where bill_id = $1", [b.id])).toEqual([{ d: day }]);
+    await expect(sell(s.worker, { customerId: s.ramesh, billDate: day, lines: [s.hinges(1)] })).rejects.toThrow(/Only the owner/);
+    await expect(sell(s.owner, { customerId: s.ramesh, billDate: addDays(today(), 1), lines: [s.hinges(1)] })).rejects.toThrow(/future/);
+  });
+
+  it("charges GST by item, as one rate, as an amount, or not at all", async () => {
+    const go = async (gst: { mode: "item" | "percent" | "amount" | "none"; value?: number }, customerId = s.ramesh) => {
+      const b = await row((await sell(s.owner, { customerId, lines: [s.sheets(1), s.hinges(2)], gst, ownerOk: true })).id); // 3,520 + 90
+      return [b.cgst, b.sgst, b.igst, b.total];
+    };
+    expect(await go({ mode: "item" })).toEqual([32490, 32490, 0, 426000]);
+    expect(await go({ mode: "percent", value: 500 })).toEqual([9025, 9025, 0, 379100]);
+    expect(await go({ mode: "amount", value: 10001 })).toEqual([5001, 5000, 0, 371000]);
+    expect(await go({ mode: "amount", value: 10001 }, s.haryana)).toEqual([0, 0, 10001, 371000]);
+    expect(await go({ mode: "none" })).toEqual([0, 0, 0, 361000]);
+    await expect(go({ mode: "amount", value: 361001 })).rejects.toThrow(/more than the goods/);
+    await expect(go({ mode: "percent", value: 4001 })).rejects.toThrow(/at most 40%/);
+  });
+
+  it("returns on a bill with a typed GST amount add up to the bill", async () => {
+    const b = await sell(s.owner, { customerId: s.ramesh, lines: [s.hinges(3), s.sheets(1)], gst: { mode: "amount", value: 7777 }, ownerOk: true });
+    const [h, p] = await s.db<{ id: string }>("select id from bill_items where bill_id = $1 order by line_no", [b.id]);
+    const back = (id: string, qty: number) => s.owner("returnItems", { requestId: uuid(), billId: b.id, restock: true, settle: "balance", items: [{ billItemId: id, qty }] });
+    const parts = [await back(h.id, 1), await back(p.id, 1), await back(h.id, 2)];
+    expect(parts.reduce((a, x) => a + x.total, 0)).toBe(b.total);
+  });
+
+  it("keeps a driver with several vehicles, and the delivery can change after the bill is saved", async () => {
+    const d = await s.worker("saveDriver", { name: "Raju", phone: "98100 00099", vehicle: "dl 1lx 4521" });
+    expect(d.vehicles).toEqual(["DL1LX4521"]);
+    expect((await s.worker("saveDriver", { id: d.id, name: "Raju", phone: "9810000099", vehicle: "HR55 A 1" })).vehicles).toEqual(["DL1LX4521", "HR55A1"]);
+    await expect(s.worker("saveDriver", { name: "Other", phone: "9810000099" })).rejects.toThrow(/Raju already has this phone/);
+    await expect(s.worker("saveDriver", { id: d.id, name: "Raju", phone: "9810000099", vehicle: "??" .padEnd(3, "A") })).rejects.toThrow(/vehicle number/);
+    const b = await sell(s.worker, { customerId: s.ramesh, lines: [s.hinges(1)], note: "Call first", delivery: { at: "Site 4", driverId: d.id, vehicle: "HR55A1" } });
+    expect(await row(b.id)).toMatchObject({ note: "Call first", delivery_date: null, delivery_at: "Site 4", driver_name: "Raju", driver_phone: "9810000099", vehicle_number: "HR55A1" });
+    await s.worker("saveDelivery", { billId: b.id, delivery: { date: addDays(today(), 2), at: "Site 5", driverId: d.id, vehicle: "DL1LX4521" } });
+    expect(await row(b.id)).toMatchObject({ delivery_date: addDays(today(), 2), delivery_at: "Site 5", vehicle_number: "DL1LX4521" });
+    await expect(s.worker("saveDelivery", { billId: b.id, delivery: { driverId: d.id, vehicle: "UP16Z1" } })).rejects.toThrow(/vehicle again/);
+    await expect(s.worker("saveDelivery", { billId: b.id, delivery: { driverId: uuid() } })).rejects.toThrow(/driver again/);
+    await s.worker("saveDelivery", { billId: b.id, delivery: {} });
+    expect(await row(b.id)).toMatchObject({ delivery_date: null, driver_id: null, driver_name: "" });
   });
 });
 
@@ -226,7 +290,12 @@ describe("cancelling", () => {
 describe("returns", () => {
   it("add up to the bill exactly when everything comes back in parts", async () => {
     const [stock, owes] = [await s.stock(s.ply.items[0]), await s.owes(s.ramesh)];
-    const b = await sell(s.owner, { customerId: s.ramesh, lines: [s.sheets(3, { rate: 10333 }), s.hinges(7, { discount: 101 })], billDiscount: 3337, ownerOk: true });
+    const b = await sell(s.owner, { customerId: s.ramesh, lines: [s.sheets(3, { rate: 10333 }), s.hinges(7)], ownerOk: true });
+    // As bills looked while discounts were given: more before the discount, the same after it
+    await asAdmin(async (tx) => {
+      await tx.many("update bill_items set gross = gross + 500, discount = 101, bill_discount = 399 where bill_id = $1", [b.id]);
+      await tx.many("update bills set gross = gross + 1000, line_discount = 202, bill_discount = 798 where id = $1", [b.id]);
+    });
     const items = await s.db<{ id: string }>("select id from bill_items where bill_id = $1 order by line_no", [b.id]);
     const back = (list: [number, number][]) => s.owner("returnItems", { requestId: uuid(), billId: b.id, restock: true, settle: "balance", items: list.map(([i, qty]) => ({ billItemId: items[i].id, qty })) });
     const parts = [await back([[0, 1]]), await back([[0, 1], [1, 3]]), await back([[1, 4], [0, 1]])];

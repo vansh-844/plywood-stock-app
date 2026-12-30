@@ -43,10 +43,12 @@ export async function log(
   });
 }
 
-const LETTERS = { bill: "", credit_note: "CN", receipt: "R", voucher: "PV" } as const;
-/** Call this inside the same transaction as the record that uses the number. Never fill gaps by hand. */
-export async function nextNumber(ctx: Ctx, kind: keyof typeof LETTERS) {
-  const fy = fyOf(ctx.today);
+const LETTERS = { bill: "", credit_note: "CN", receipt: "R", voucher: "PV", purchase: "P", purchase_return: "PR" } as const;
+/** So a bill prefix never makes a bill look like something else */
+export const TAKEN_LETTERS: string[] = Object.values(LETTERS).filter(Boolean);
+/** Call this inside the same transaction as the record that uses the number. Never fill gaps by hand. `day` is the date on the record. */
+export async function nextNumber(ctx: Ctx, kind: keyof typeof LETTERS, day = ctx.today) {
+  const fy = fyOf(day);
   const { seq } = await ctx.tx.one<{ seq: number }>(
     `insert into counters (business_id, kind, fy, next) values ($1, $2, $3, 2)
      on conflict (business_id, kind, fy) do update set next = counters.next + 1 returning next - 1 as seq`,

@@ -21,7 +21,7 @@ export function People({ workers, devices, here }: { workers: Worker[]; devices:
         <H2 right={<button type="button" className="btn" onClick={() => setEdit("new")}><Icon name="plus" size={19} />Add a worker</button>}>Workers</H2>
         {workers.length ? <div className="list">{workers.map((w) => (
           <button key={w.id} type="button" className="row" onClick={() => setEdit(w)}>
-            <Avatar name={w.name} /><Words name={w.name} sub={[`Discount up to ${pct(w.maxDiscountBp)}`, w.maxCreditPerBill !== null && `credit up to ${inr(w.maxCreditPerBill)} a bill`, w.canPayOut && "can pay money out"].filter(Boolean).join(", ")} tags={!w.active && <span className="tag">Cannot sign in</span>} /><Icon name="next" size={18} weight={2.2} className="text-muted" />
+            <Avatar name={w.name} /><Words name={w.name} sub={[`Prices down to ${pct(w.maxDiscountBp)} below normal`, w.maxCreditPerBill !== null && `credit up to ${inr(w.maxCreditPerBill)} a bill`, w.canPayOut && "can pay money out"].filter(Boolean).join(", ")} tags={!w.active && <span className="tag">Cannot sign in</span>} /><Icon name="next" size={18} weight={2.2} className="text-muted" />
           </button>
         ))}</div> : <Empty icon="customers">No workers yet. Add each person, so you can see who did what.</Empty>}
       </section>
@@ -55,8 +55,8 @@ function WorkerForm({ w, onSaved }: { w: Worker | null; onSaved: () => void }) {
     <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), run(async () => (await call("saveWorker", { id: w?.id ?? null, name: v.name, pin: v.pin || null, maxDiscountBp: off!, maxCreditPerBill: credit, canPayOut: v.payOut, active: v.active }), onSaved())))}>
       <Field label="Name"><input className="field" required maxLength={120} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoComplete="off" /></Field>
       <Field label={w ? "New PIN, only if they forgot it" : "PIN, 4 to 6 digits"}><input className="field" inputMode="numeric" autoComplete="off" maxLength={6} value={v.pin} onChange={(e) => setV({ ...v, pin: e.target.value.replace(/\D/g, "") })} /></Field>
-      <Field label="Discount they can give, %" hint="Above this they need your PIN or your OK"><Num value={v.discount} bad={off === null || off > 10_000} onChange={(e) => setV({ ...v, discount: e.target.value })} /></Field>
-      <Field label="Credit they can give on one bill" hint="Empty means up to the customer's own limit"><Rupees value={v.credit} placeholder="" onChange={(e) => setV({ ...v, credit: e.target.value })} /></Field>
+      <Field label="How far below the normal price they can sell, %" hint="Beyond this they need your PIN or your OK"><Num value={v.discount} bad={off === null || off > 10_000} onChange={(e) => setV({ ...v, discount: e.target.value })} /></Field>
+      <Field label="Credit they can give on one bill" hint="Empty means up to the party's own limit"><Rupees value={v.credit} placeholder="" onChange={(e) => setV({ ...v, credit: e.target.value })} /></Field>
       <label className="flex min-h-12 items-center gap-3 font-medium"><input type="checkbox" checked={v.payOut} onChange={(e) => setV({ ...v, payOut: e.target.checked })} />Can enter money paid out and give refunds</label>
       {w && <label className="flex min-h-12 items-center gap-3 font-medium"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />Can sign in</label>}
       <Problem error={error} />

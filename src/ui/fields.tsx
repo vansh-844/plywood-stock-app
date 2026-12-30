@@ -18,16 +18,22 @@ export function Rupees({ className, small, ...p }: ComponentProps<typeof Num> & 
   );
 }
 
-/** A discount in rupees or percent. */
-export function Discount({ value, pct, onChange, label, bad, small, onKeyDown }: {
-  value: string; pct: boolean; onChange: (v: { discount: string; pct: boolean }) => void; label: string; bad?: boolean; small?: boolean; onKeyDown?: ComponentProps<"input">["onKeyDown"];
-}) {
+const GST_NAMES = { item: ["By item", "GST by item"], percent: ["%", "GST as a percentage"], amount: ["₹", "GST as an amount"], none: ["No GST", "No GST"] } as const;
+/** How GST is added: each item's own rate, one rate, an amount, or not at all. */
+export function GstBox<M extends keyof typeof GST_NAMES>({ modes, value, onChange, bad }: { modes: readonly M[]; value: { mode: M; text: string }; onChange: (v: { mode: M; text: string }) => void; bad?: boolean }) {
   return (
-    <span className="flex">
-      <Num aria-label={label} bad={bad} value={value} placeholder="0" onKeyDown={onKeyDown} onChange={(e) => onChange({ discount: e.target.value, pct })} className={`min-w-0 rounded-r-none ${small ? "field-small" : ""}`} />
-      <button type="button" onClick={() => onChange({ discount: value, pct: !pct })} aria-label={`${label} is in ${pct ? "percent" : "rupees"}. Change to ${pct ? "rupees" : "percent"}`}
-        className="w-11 shrink-0 rounded-r-xl bg-soft2 font-bold hover:bg-edge">{pct ? "%" : "₹"}</button>
-    </span>
+    <div className="space-y-2">
+      <div role="group" aria-label="GST" className="seg">
+        {modes.map((m) => <button key={m} type="button" className="px-1! whitespace-nowrap" aria-label={GST_NAMES[m][1]} aria-pressed={value.mode === m} onClick={() => onChange({ mode: m, text: m === value.mode ? value.text : "" })}>{GST_NAMES[m][0]}</button>)}
+      </div>
+      {value.mode === "amount" && <Rupees aria-label="GST amount" bad={bad} value={value.text} placeholder="0" onChange={(e) => onChange({ mode: value.mode, text: e.target.value })} />}
+      {value.mode === "percent" && (
+        <span className="relative block">
+          <Num aria-label="GST rate" bad={bad} value={value.text} placeholder="18" onChange={(e) => onChange({ mode: value.mode, text: e.target.value })} className="pr-10" />
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3.5 grid place-items-center font-semibold text-muted">%</span>
+        </span>
+      )}
+    </div>
   );
 }
 

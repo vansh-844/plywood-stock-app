@@ -49,6 +49,7 @@ Opens new shops, gives owners a new password, switches a shop off, and works ins
 |---|---|---|
 | `stock_items.qty` | sum of `stock_movements.delta` | trigger |
 | `customers.balance` | sum of `customer_entries.amount` | trigger |
+| `suppliers.balance` | sum of `supplier_entries.amount` | trigger |
 
 `npm run books` checks these, the bill numbers and the bill totals for all shops. Tests run it after every group.
 

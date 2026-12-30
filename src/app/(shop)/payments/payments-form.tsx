@@ -9,15 +9,15 @@ import { call, newId, useCall } from "@/ui/call";
 import { Dialog } from "@/ui/dialog";
 import { methodKey, Rupees } from "@/ui/fields";
 import { Icon } from "@/ui/icons";
-import { CustomerForm, owesText, PersonPicker, SupplierForm, type Person } from "@/ui/people";
+import { CustomerForm, owesText, PersonPicker, SupplierForm, type Person, type Usual } from "@/ui/people";
 import { useStored } from "@/ui/stored";
 
 type Line = { key: string; who: { kind: Person["kind"]; id: string } | null; text: string; amount: string; method: Method; date: string; note: string; bill: { id: string; number: string } | null };
 type State = { requestId: string; lines: Line[] };
 
 /** One payment or fifty. Everything is typed first and saved together. */
-export function PaymentsForm({ storeKey, direction, today, owner, shopState, defaultLimit, people, saved, start }: {
-  storeKey: string; direction: "in" | "out"; today: string; owner: boolean; shopState: string; defaultLimit: number; people: Person[];
+export function PaymentsForm({ storeKey, direction, today, owner, shop, people, saved, start }: {
+  storeKey: string; direction: "in" | "out"; today: string; owner: boolean; shop: Usual; people: Person[];
   saved: { who: string; amount: number; day: string }[]; start: { person: string | null; bill: { id: string; number: string } | null };
 }) {
   const router = useRouter(), isIn = direction === "in";
@@ -109,9 +109,9 @@ export function PaymentsForm({ storeKey, direction, today, owner, shopState, def
             return (
               <div key={l.key} data-line={l.key} role="group" aria-label={`Payment ${i + 1}`} className={`grid grid-cols-2 gap-2 max-lg:rounded-[18px] max-lg:bg-soft max-lg:p-3 max-lg:[--fill:white] lg:items-start lg:gap-2.5 lg:border-b lg:border-line lg:py-2.5 ${cols}`}>
                 <div data-part="who" className="max-lg:col-span-2">
-                  <PersonPicker label={isIn ? "From" : "To"} people={all} text={l.text} invalid={!!bad && !l.who} placeholder={isIn ? "Name or phone" : "Supplier or customer"}
+                  <PersonPicker label={isIn ? "From" : "To"} people={all} text={l.text} invalid={!!bad && !l.who} placeholder={isIn ? "Name or phone" : "Supplier or party"}
                     onText={(text) => change(l.key, { text, who: null, bill: null })} onPick={(x) => (change(l.key, { who: { kind: x.kind, id: x.id }, text: x.name, bill: null }), focus(l.key, "amount"))}
-                    onNew={(typed) => setAdding({ key: l.key, typed, kind: isIn ? "customer" : null })} newWord={isIn ? "customer" : "name"} onKey={(e) => e.key === "Enter" && !e.ctrlKey && (e.preventDefault(), focus(l.key, "amount"))} />
+                    onNew={(typed) => setAdding({ key: l.key, typed, kind: isIn ? "customer" : null })} newWord={isIn ? "party" : "name"} onKey={(e) => e.key === "Enter" && !e.ctrlKey && (e.preventDefault(), focus(l.key, "amount"))} />
                   {p && p.balance !== undefined && <p className="hint mx-0.5 mt-1.5">{amount ? `${owesText(p.balance)}, then ${next! < 0 ? `shop owes ${inr(-next!)}` : inr(next!)}` : owesText(p.balance)}</p>}
                   {l.bill && <p className="hint mx-0.5 mt-1">For bill {l.bill.number}. <button type="button" className="font-semibold text-ink underline underline-offset-2" onClick={() => change(l.key, { bill: null })}>Clear oldest dues instead</button></p>}
                 </div>
@@ -136,10 +136,10 @@ export function PaymentsForm({ storeKey, direction, today, owner, shopState, def
         <p className="hint basis-full text-[15px] max-md:hidden">In the amount box, press C for cash, U for UPI, B for bank, Q for cheque. Enter goes to the next box.</p>
       </div>
       {adding && (
-        <Dialog title={adding.kind === "customer" ? "New customer" : adding.kind === "supplier" ? "New supplier" : `Who is ${adding.typed}?`} onClose={() => setAdding(null)}>
-          {adding.kind === null ? <div className="grid gap-2.5"><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "supplier" })}>A supplier or someone else we pay</button><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "customer" })}>A customer getting money back</button></div>
-            : adding.kind === "supplier" ? <SupplierForm start={{ name: adding.typed }} onSaved={(x) => newPerson({ ...x, kind: "supplier" })} />
-            : <CustomerForm start={{ typed: adding.typed }} owner={owner} shopState={shopState} defaultLimit={defaultLimit} onSaved={(x) => newPerson({ kind: "customer", id: x.id, name: x.name, phone: x.phone, balance: 0 })} />}
+        <Dialog title={adding.kind === "customer" ? "New party" : adding.kind === "supplier" ? "New supplier" : `Who is ${adding.typed}?`} onClose={() => setAdding(null)}>
+          {adding.kind === null ? <div className="grid gap-2.5"><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "supplier" })}>A supplier or someone else we pay</button><button type="button" className="btn btn-big" onClick={() => setAdding({ ...adding, kind: "customer" })}>A party getting money back</button></div>
+            : adding.kind === "supplier" ? <SupplierForm owner={owner} start={{ name: adding.typed }} onSaved={(x) => newPerson({ ...x, kind: "supplier" })} />
+            : <CustomerForm start={{ typed: adding.typed }} owner={owner} shop={shop} onSaved={(x) => newPerson({ kind: "customer", id: x.id, name: x.name, phone: x.phone, balance: x.balance })} />}
         </Dialog>
       )}
     </div>

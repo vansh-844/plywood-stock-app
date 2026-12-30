@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { addDays, isDay, showDay, showTime } from "@/lib/dates";
+import { dueText } from "@/lib/dues";
 import { count, sizeText } from "@/lib/labels";
 import { inr } from "@/lib/money";
 import { read } from "@/server/auth";
@@ -18,7 +19,7 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
     const day = isDay(String(p.day ?? "")) && String(p.day) <= ctx.today ? String(p.day) : ctx.today;
     return { day, today: ctx.today, d: await q.day(ctx, day), waiting: await q.waitingApprovals(ctx), dues: await q.dues(ctx), low: await q.lowStock(ctx), backup: await q.lastBackup(ctx) };
   }, { owner: true });
-  const now = day === today;
+  const now = day === today, due = dues.filter((x) => x.due.amount > 0).sort((a, b) => b.due.late - a.due.late || b.due.amount - a.due.amount);
   return (
     <>
       <Head title={now ? "Today" : showDay(day, today)} sub={now ? showDay(day, "") : undefined}>
@@ -28,18 +29,18 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
       <Approvals waiting={waiting} />
       {backup?.late && <Note>The last backup was on {showTime(backup.at)}. Tell the person who looks after the app.</Note>}
       <div className="grid grid-cols-2 gap-2 md:gap-3 lg:grid-cols-3">
-        <Tile label="Sold" value={inr(d.sold)} note={count(d.bills, "bill")} href={`/bills?day=${day}`} />
-        <Tile label="New credit" value={inr(d.credit)} note={d.creditors ? count(d.creditors, "customer") : "None"} />
+        <Tile label="Sold" value={inr(d.sold)} note={count(d.bills, "bill")} href={`/?day=${day}`} />
+        <Tile label="New credit" value={inr(d.credit)} note={d.creditors ? count(d.creditors, "party") : "None"} />
         <Tile label="Cash from sales" value={inr(d.saleCash)} />
         <Tile label="UPI, bank and cheque" value={inr(d.saleBank)} note="From sales" />
         <Tile label="Old dues received" value={inr(d.duesIn)} note={d.duesCash ? `${inr(d.duesCash)} in cash` : undefined} href={`/payments?day=${day}`} />
         <Tile label="Paid out" value={inr(d.out)} note={d.outCash ? `${inr(d.outCash)} in cash` : undefined} href={`/payments?out=1&day=${day}`} />
       </div>
-      {d.returns.n > 0 && <p className="hint">{count(d.returns.n, "return")} worth {inr(d.returns.total)}</p>}
+      {(d.returns.n > 0 || d.supplierIn > 0) && <p className="hint">{[d.returns.n > 0 && `${count(d.returns.n, "sale return")} worth ${inr(d.returns.total)}`, d.supplierIn > 0 && `${inr(d.supplierIn)} back from suppliers${d.supplierCash ? `, ${inr(d.supplierCash)} in cash` : ""}`].filter(Boolean).join(". ")}</p>}
       <CloseDay key={day} day={day} dayName={now ? "today" : showDay(day, today)} start={d.start} startKnown={d.startKnown} moved={d.moved} closing={d.closing} />
       <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-2">
-        <section><H2 right={<Link className="link" href="/customers">All dues, {inr(dues.reduce((a, x) => a + x.balance, 0))}</Link>}>Oldest dues</H2>
-          {dues.length ? <div className="list">{dues.slice(0, 5).map((x) => <Link key={x.id} href={`/customers/${x.id}`} className="row"><Avatar name={x.name} /><Words name={x.name} sub={`Oldest is ${count(x.aged.oldestDays, "day")}`} /><span className="num amount">{inr(x.balance)}</span></Link>)}</div> : <Empty icon="check">Nobody owes anything</Empty>}
+        <section><H2 right={<Link className="link" href="/customers">All dues, {inr(dues.reduce((a, x) => a + x.balance, 0))}</Link>}>Due now</H2>
+          {due.length ? <div className="list">{due.slice(0, 5).map((x) => <Link key={x.id} href={`/customers/${x.id}`} className="row"><Avatar name={x.name} /><Words name={x.name} sub={x.due.late ? dueText(x.due) : "Due today"} /><span className="num amount">{inr(x.due.amount)}</span></Link>)}{due.length > 5 && <Link className="link" href="/customers?show=due">See all {due.length}</Link>}</div> : <Empty icon="check">Nobody has to pay today</Empty>}
         </section>
         <section><H2 right={<Link className="link" href="/stock?low=1">See all {low.length || ""}</Link>}>Running low</H2>
           {low.length ? <div className="list">{low.slice(0, 5).map(({ item, size }) => <Link key={size.id} href={`/stock/${item.id}`} className="row"><Pic name={goodsIcon(item.word)} /><Words name={[item.name, sizeText(size, item.dimUnit)].filter(Boolean).join(", ")} /><span className="tag tag-warn">{size.qty > 0 ? `${count(size.qty, item.word)} left` : "None left"}</span></Link>)}</div> : <Empty icon="check">Nothing is running low</Empty>}

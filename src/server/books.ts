@@ -7,6 +7,19 @@ const CHECKS: Record<string, string> = {
     "select s.id from stock_items s left join stock_movements m on m.stock_item_id = s.id group by s.id having s.qty <> coalesce(sum(m.delta), 0)",
   "balance differs from its history":
     "select c.id from customers c left join customer_entries e on e.customer_id = c.id group by c.id having c.balance <> coalesce(sum(e.amount), 0)",
+  "supplier balance differs from its history":
+    "select s.id from suppliers s left join supplier_entries e on e.supplier_id = s.id group by s.id having s.balance <> coalesce(sum(e.amount), 0)",
+  "purchase numbers have a gap or repeat":
+    "select business_id::text || ' ' || fy as id from purchases where seq is not null group by business_id, fy having max(seq) <> count(*) or min(seq) <> 1",
+  "purchase return numbers have a gap or repeat":
+    "select business_id::text || ' ' || fy as id from purchase_returns group by business_id, fy having max(seq) <> count(*) or min(seq) <> 1",
+  "more sent back than bought":
+    "select i.id from purchase_items i join purchase_return_items r on r.purchase_item_id = i.id group by i.id having sum(r.qty) > i.qty",
+  "purchase return differs from its lines":
+    "select r.id from purchase_returns r join purchase_return_items i on i.purchase_return_id = r.id group by r.id having r.taxable <> sum(i.taxable) or r.gst <> sum(i.gst)",
+  "purchase differs from the supplier's account":
+    `select u.id from purchases u left join supplier_entries e on e.purchase_id = u.id and e.kind in ('purchase', 'purchase_change', 'purchase_cancel')
+      where u.total is not null group by u.id having coalesce(sum(e.amount), 0) <> case when u.status = 'ok' then u.total else 0 end`,
   "bill numbers have a gap or repeat":
     "select business_id::text || ' ' || fy as id from bills group by business_id, fy having max(seq) <> count(*) or min(seq) <> 1",
   "credit note numbers have a gap or repeat":

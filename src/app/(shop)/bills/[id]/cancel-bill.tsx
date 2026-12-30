@@ -13,7 +13,7 @@ export function CancelBill({ bill, askPin }: { bill: { id: string; number: strin
     <>
       <button type="button" className="btn btn-big btn-bad" onClick={() => setOpen(true)}>Cancel this bill</button>
       {open && (
-        <ReasonDialog title={`Cancel bill ${bill.number}?`} button="Cancel the bill" reasons={["Wrong item", "Wrong price", "Wrong customer", "Customer changed their mind"]} askPin={askPin} onClose={() => setOpen(false)}
+        <ReasonDialog title={`Cancel bill ${bill.number}?`} button="Cancel the bill" reasons={["Wrong item", "Wrong price", "Wrong party", "They changed their mind"]} askPin={askPin} onClose={() => setOpen(false)}
           note={<>
             <p>The items go back in stock{bill.credit > 0 && bill.name ? ` and ${bill.name} no longer owes ${inr(bill.credit)} for it` : ""}. The bill stays on the list, marked as cancelled.</p>
             {bill.paid > 0 && (bill.name ? (

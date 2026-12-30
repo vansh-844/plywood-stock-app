@@ -24,7 +24,6 @@ export function StockList({ items, startLow, owner }: { items: Item[]; startLow:
       <div className="-mx-[var(--side)] flex gap-2 overflow-x-auto px-[var(--side)] py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Show">
         <button type="button" className="chip shrink-0" aria-pressed={low} onClick={() => setLow(!low)}>Running low ({lowCount})</button>
         {kinds.map((k) => <button key={k} type="button" className="chip shrink-0" aria-pressed={kind === k} onClick={() => setKind(kind === k ? "" : k)}>{k}</button>)}
-        <Link className="chip shrink-0" href="/stock/goods-in">Goods received</Link>
       </div>
       {show.length ? (
         <div className="list">

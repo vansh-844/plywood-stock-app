@@ -54,8 +54,8 @@ describe("GST file", () => {
 describe("what people see", () => {
   it("never sends cost to a worker", async () => {
     const { id: supplierId } = await s.owner("saveSupplier", { name: "Cost supplier" });
-    const { id } = await s.owner("saveGoodsIn", { requestId: uuid(), supplierId, receivedOn: today(), items: [{ stockItemId: s.hinge.items[0], qty: 1, cost: 3131 }] });
-    const all = async (c: Ctx) => JSON.stringify([await q.catalogue(c), await q.product(c, s.hinge.id), await q.goodsInPage(c, id), await q.goodsIn(c), await q.bills(c, {}), await q.supplierPage(c, supplierId)]);
+    const { id } = await s.owner("savePurchase", { requestId: uuid(), supplierId, receivedOn: today(), items: [{ stockItemId: s.hinge.items[0], qty: 1, cost: 313100 }] });
+    const all = async (c: Ctx) => JSON.stringify([await q.catalogue(c), await q.product(c, s.hinge.id), await q.purchase(c, id), await q.purchases(c, {}), await q.purchasesOf(c, today()), await q.purchaseReturns(c, {}), await q.bills(c, {}), await q.suppliers(c), await q.supplierPage(c, supplierId)]);
     expect(await read(all)).toContain("3131");
     expect(await read(all, true)).not.toContain("3131");
   });
@@ -82,6 +82,39 @@ describe("what people see", () => {
     expect(a.rows.map((r) => r.after)).toEqual([10600, 10000, 9000]);
     expect(a.aged.b30).toBe(9000);
     expect((await read(q.dues)).find((d) => d.id === s.ramesh)?.aged.b30).toBe(9000);
+    expect(a.due).toEqual({ amount: 0, late: 0, next: addDays(today(), 30) });
+  });
+
+  it("shows who has to pay today or is late, by each party's own days", async () => {
+    const t = await openShop();
+    const go = <T>(work: (c: Ctx) => Promise<T>) => inBusiness(t.businessId, async (tx) => work(makeCtx(tx, t.businessId, await t.load((await tx.one("select id from users where role = 'owner'")).id))));
+    const shop = (defaultPaymentDays?: number) => t.owner("saveShop", { name: "Test Ply", address: "", phone: "", gstin: "", stateCode: "07", billFooter: "", defaultCreditLimit: 2500000, billPrefix: "", defaultPaymentDays });
+    const party = async (name: string, days: number, more = {}) => (await t.owner("saveCustomer", { name, creditLimit: 5000000, opening: 1000, openingDate: addDays(today(), -days), ...more })).id;
+    const [a, b] = [await party("Thirty", 30), await party("Twenty nine", 29)];
+    await shop(10);
+    await shop(); // left out: no change
+    const [c, d] = [await party("Ten", 12), await party("Own days", 12, { paymentDays: 20 })];
+    const due = Object.fromEntries((await go(q.dues)).map((r) => [r.id, r.due]));
+    expect(due[a]).toEqual({ amount: 1000, late: 0, next: null });
+    expect(due[b]).toEqual({ amount: 0, late: 0, next: addDays(today(), 1) });
+    expect(due[c]).toEqual({ amount: 1000, late: 2, next: null });
+    expect(due[d].amount).toBe(0);
+    await expect(t.worker("saveCustomer", { name: "By worker", paymentDays: 90 })).rejects.toThrow(/Only the owner/);
+  });
+
+  it("lists a day's sales by kind, and all returns", async () => {
+    const t = await openShop();
+    const go = <T>(work: (c: Ctx) => Promise<T>) => inBusiness(t.businessId, async (tx) => work(makeCtx(tx, t.businessId, await t.load((await tx.one("select id from users where role = 'owner'")).id))));
+    const y = addDays(today(), -1);
+    await sell(t.owner, { customerId: null, lines: [t.hinges(1)], payments: cash(5300) });
+    const w = await sell(t.owner, { saleType: "wholesale", customerId: t.ramesh, lines: [t.hinges(2)] });
+    await sell(t.owner, { saleType: "wholesale", customerId: t.ramesh, billDate: y, lines: [t.hinges(1)] });
+    expect((await go((c) => q.bills(c, { day: today() }))).rows.map((r) => r.saleType)).toEqual(["wholesale", "retail"]);
+    expect((await go((c) => q.bills(c, { type: "wholesale" }))).rows.map((r) => r.day)).toEqual([today(), y]);
+    expect(await go((c) => q.salesOf(c, today(), "wholesale"))).toEqual({ bills: 1, total: 10600, credit: 10600 });
+    const [i] = await t.db<{ id: string }>("select id from bill_items where bill_id = $1", [w.id]);
+    const r = await t.owner("returnItems", { requestId: uuid(), billId: w.id, items: [{ billItemId: i.id, qty: 1 }], restock: true, settle: "balance" });
+    expect((await go((c) => q.saleReturns(c, {}))).rows).toMatchObject([{ id: r.id, number: r.number, against: w.number, total: 5300, name: "Ramesh" }]);
   });
 
   it("finds a bill by number, name or phone, and treats % as a letter", async () => {
@@ -91,11 +124,13 @@ describe("what people see", () => {
   });
 
   it("makes a PDF of each paper, also for a very long bill", async () => {
-    const long = await sell(s.owner, { customerId: s.haryana, lines: Array.from({ length: 60 }, () => s.hinges(1, { discount: 100 })), ownerOk: true });
+    const long = await sell(s.owner, { customerId: s.haryana, lines: Array.from({ length: 60 }, () => s.hinges(1)), ownerOk: true });
+    const driver = await s.owner("saveDriver", { name: "Raju", phone: "9810000099", vehicle: "DL1LX4521" });
+    const plain = await sell(s.owner, { saleType: "wholesale", customerId: s.haryana, lines: [s.hinges(1)], gst: { mode: "none" }, note: "Call first", delivery: { date: today(), at: "Site 4", driverId: driver.id, vehicle: "DL1LX4521" }, ownerOk: true });
     await read(async (c) => {
       const shop = await q.shop(c), a = (await q.account(c, s.ramesh))!;
       const [n] = await c.tx.many("select id from credit_notes limit 1"), [p] = await c.tx.many("select id from payments where not at_sale limit 1");
-      for (const f of [billPdf(shop, (await q.bill(c, long.id))!), creditNotePdf(shop, (await q.creditNote(c, n.id))!), receiptPdf(shop, (await q.payment(c, p.id))!), statementPdf(shop, a, "2026-01-01", today())])
+      for (const f of [billPdf(shop, (await q.bill(c, long.id))!), billPdf(shop, (await q.bill(c, plain.id))!), creditNotePdf(shop, (await q.creditNote(c, n.id))!), receiptPdf(shop, (await q.payment(c, p.id))!), statementPdf(shop, a, "2026-01-01", today())])
         expect((await f).subarray(0, 5).toString()).toBe("%PDF-");
     });
   });
