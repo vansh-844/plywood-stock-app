@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { add, another, matches, newBill, openCustomer, openItem, owner, pickCustomer, worker } from "./help";
+import { add, another, matches, newBill, openCustomer, openItem, owner, payBy, pickCustomer, walkIn, worker } from "./help";
 
 test("a sale with the keyboard, part paid, then the account and stock are right", async ({ page }) => {
   await owner(page, 1);
@@ -10,20 +10,25 @@ test("a sale with the keyboard, part paid, then the account and stock are right"
   await expect(page.getByTestId("total")).toHaveText("₹25,559"); // 21,120 + 540, 18% GST
   await expect(page.getByText("50 sheets in stock").filter({ visible: true })).toBeVisible();
   await pickCustomer(page, "ramesh con");
-  await page.getByRole("button", { name: "UPI" }).click();
+  await expect(page.getByText("On credit", { exact: true })).toBeVisible(); // chosen already
+  await expect(page.getByText("Will owe ₹39,136 after this bill")).toBeVisible();
+  await payBy(page, "UPI");
+  await expect(page.getByLabel("UPI received")).toBeFocused();
   await page.keyboard.type("10000");
   await expect(page.getByText("₹15,559 goes on credit. Ramesh Contractor will owe ₹29,136")).toBeVisible();
   await page.keyboard.press("Control+Enter");
   await expect(page.getByRole("heading", { name: "Bill 26-27/4 is saved" })).toBeVisible();
   await expect(page.getByText("₹10,000 paid, ₹15,559 on credit")).toBeVisible();
 
-  const pdf = page.waitForRequest(/\/api\/files\/bill\//);
-  await page.getByRole("button", { name: "Print" }).click();
-  expect((await (await pdf).response())!.headers()["content-type"]).toBe("application/pdf");
+  for (const [button, address] of [["Print with rate", /\/api\/files\/bill\/[0-9a-f-]+$/], ["Print without rate", /\/api\/files\/bill\/[0-9a-f-]+\?rate=no$/]] as const) {
+    const pdf = page.waitForRequest(address);
+    await page.getByRole("button", { name: button }).click();
+    expect((await (await pdf).response())!.headers()["content-type"]).toBe("application/pdf");
+  }
 
-  await page.getByRole("button", { name: "Next bill" }).click();
+  await page.getByRole("button", { name: "New bill" }).click();
   await page.getByRole("button", { name: /^Retail/ }).click();
-  await expect(page.getByRole("combobox", { name: "Add an item" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Customer" })).toBeFocused();
   await openCustomer(page, "Ramesh Contractor");
   await expect(page.getByTestId("balance")).toHaveText("₹29,136");
   await openItem(page, "BWP ply 18 mm");
@@ -37,7 +42,7 @@ test("a worker over the limit asks the owner, who allows it from another screen"
   await newBill(page);
   await add(page, "mortise", 1);
   await page.getByRole("textbox", { name: "Price of Mortise lock set" }).fill("1305");
-  await page.getByRole("button", { name: "Cash" }).click();
+  await walkIn(page);
   await page.getByRole("button", { name: /Save bill/ }).click();
   const box = page.getByRole("dialog", { name: "This needs the owner's OK" });
   await expect(box).toContainText("The price is 10% below normal. Suresh's limit is 5%.");
@@ -67,7 +72,7 @@ test("selling more than the stock warns the owner", async ({ page }) => {
   await newBill(page);
   await add(page, "mr 6 mm", 5);
   await expect(page.getByText("Only 3 sheets in stock").filter({ visible: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cash" }).click();
+  await walkIn(page);
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("dialog")).toContainText("This bill needs 5");
   await page.getByRole("button", { name: "Save anyway" }).click();
@@ -80,7 +85,7 @@ test("a bill is not saved twice when the answer gets lost", async ({ page }) => 
   await owner(page, 4);
   await newBill(page);
   await add(page, "fevicol", 1);
-  await page.getByRole("button", { name: "Cash" }).click();
+  await walkIn(page);
   let lost = 0;
   await page.route("**/api/do/saveBill", async (route) => {
     if (lost++) return route.continue();
@@ -89,7 +94,9 @@ test("a bill is not saved twice when the answer gets lost", async ({ page }) => 
   });
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Not saved yet. Check the internet" })).toBeVisible();
-  await page.reload(); // the bill is still on the screen
+  await page.getByRole("main").getByRole("link", { name: "Back" }).click(); // leaving now would be risky, and it says so
+  await expect(page.getByRole("dialog")).toContainText("the bill may be saved already");
+  await page.getByRole("button", { name: "Stay on the bill" }).click();
   await expect(page.getByLabel("Count of Fevicol SH 5 kg")).toHaveValue("1");
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: "Bill 26-27/4 is saved" })).toBeVisible();
@@ -108,9 +115,11 @@ test("hold a bill, serve someone else, open it again, and copy an old one", asyn
   await expect(page.getByText("Bill held")).toBeVisible();
   await page.getByRole("button", { name: /^Retail/ }).click();
   await add(page, "nails", 1.5);
+  await page.getByText("Held bills, 1").click();
   await page.getByRole("button", { name: "Open", exact: true }).click(); // holds the nails by itself
   await expect(page.getByLabel("Count of Blockboard 19 mm")).toHaveValue("2");
   await expect(page.getByText("Sunita Interiors").first()).toBeVisible();
+  await page.getByText("Held bills, 1").click();
   await expect(page.getByText(/Walk-in, ₹/)).toBeVisible();
   await page.goto("/?q=26-27/1");
   await page.getByRole("main").getByRole("link", { name: /Imran/ }).click();
@@ -125,8 +134,9 @@ test("cancel a bill and keep the money on the account", async ({ page }) => {
   await add(page, "mortise", 1);
   await pickCustomer(page, "gupta");
   await expect(page.getByLabel("Where do the goods go?")).toHaveValue("home");
-  await expect(page.getByText("IGST", { exact: true })).toBeVisible(); // Haryana buyer, Delhi shop
-  await page.getByRole("button", { name: "Bank" }).click();
+  await expect(page.getByText(/, IGST ₹/)).toBeVisible(); // Haryana buyer, Delhi shop
+  await payBy(page, "Bank");
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
   await page.getByRole("link", { name: "Open this bill" }).click();
   await page.getByRole("button", { name: "Cancel this bill" }).click();
@@ -330,7 +340,7 @@ test("owner adds a worker with limits and changes the shop's details", async ({ 
   await worker(page, "Raju", "2468");
   await newBill(page);
   await add(page, "fevicol", 1);
-  await page.getByRole("button", { name: "Cash" }).click();
+  await walkIn(page);
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: "Bill A/26-27/4 is saved" })).toBeVisible();
 });
@@ -340,9 +350,8 @@ test("a party over the credit limit needs an override, asked for by link and all
   await worker(page);
   await newBill(page, "Wholesale");
   await add(page, "mortise", 7);
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
-  await expect(page.getByText("Choose the party")).toBeVisible();
+  await expect(page.getByText("Choose the party").first()).toBeVisible();
   await pickCustomer(page, "ramesh kumar");
   await expect(page.getByText("Ramesh Kumar would owe ₹11,977. The credit limit is ₹10,000. Take ₹1,977 more now.").first()).toBeVisible();
   await page.getByRole("button", { name: "Request override" }).click();
@@ -378,18 +387,20 @@ test("a bill with its date, remarks, own GST and a new driver, changed later", a
   await owner(page, 25);
   await newBill(page);
   await add(page, "kabza", 10); // 450
+  await page.getByRole("button", { name: "GST: By item" }).click();
   await page.getByRole("button", { name: "GST as an amount" }).click();
   await page.getByLabel("GST amount").fill("50");
   await expect(page.getByTestId("total")).toHaveText("₹500");
   await page.getByRole("button", { name: "GST as a percentage" }).click();
   await page.getByLabel("GST rate").fill("10");
   await expect(page.getByTestId("total")).toHaveText("₹495");
-  await page.getByRole("button", { name: "No GST" }).click();
+  await page.getByRole("button", { name: "No GST", exact: true }).click();
   await expect(page.getByTestId("total")).toHaveText("₹450");
   const day = new Date(Date.now() + 5.5 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel("Bill date").fill(day);
-  await page.getByLabel("Remarks").fill("Call before coming");
-  await page.getByText("Delivery and driver").click();
+  await page.getByRole("button", { name: /^Bill date/ }).click();
+  await page.getByLabel("Bill date", { exact: true }).fill(day);
+  await page.getByRole("button", { name: "Remarks" }).click();
+  await page.getByRole("textbox", { name: "Remarks" }).fill("Call before coming");
   await page.getByLabel("Delivery at").fill("Site 9");
   await page.getByRole("combobox", { name: "Driver" }).fill("Shyam");
   await page.getByRole("option", { name: /Add Shyam/ }).click();
@@ -397,7 +408,7 @@ test("a bill with its date, remarks, own GST and a new driver, changed later", a
   await page.getByRole("dialog").getByLabel("Vehicle number").fill("up 16 ab 1234");
   await page.getByRole("dialog").getByRole("button", { name: "Save driver" }).click();
   await expect(page.getByRole("button", { name: "UP16AB1234" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Cash" }).click();
+  await walkIn(page);
   await page.getByRole("button", { name: "Save bill, ₹450" }).click();
   await page.getByRole("link", { name: "Open this bill" }).click();
   await expect(page.getByText("Call before coming")).toBeVisible();
@@ -478,17 +489,14 @@ test("freight and another charge on a bill, the balance on it, and a return that
   await newBill(page, "Wholesale");
   await add(page, "kabza", 10); // 531 with GST
   await pickCustomer(page, "ramesh con");
-  await page.getByText("Freight and other charges").click();
+  await page.getByRole("button", { name: "Freight and charges" }).click();
   await page.getByLabel("Freight").fill("250");
   await page.getByLabel("Other charge").fill("100");
   await expect(page.getByTestId("total")).toHaveText("₹881");
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
-  await expect(page.getByText("₹881 goes on credit. Ramesh Contractor will owe ₹14,458")).toBeVisible();
+  await expect(page.getByText("Will owe ₹14,458 after this bill")).toBeVisible();
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByText("Write what the other charge is for")).toBeVisible();
   await page.getByLabel("What for").fill("Loading");
-  await page.reload(); // kept like the rest of the bill
-  await expect(page.getByLabel("Freight")).toHaveValue("250");
   await page.getByRole("button", { name: "Save bill, ₹881" }).click();
   await page.getByRole("link", { name: "Open this bill" }).click();
   await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
@@ -510,28 +518,8 @@ test("freight and another charge on a bill, the balance on it, and a return that
   await expect(balance).toContainText("₹14,458"); // as it was when it was saved
 });
 
-test("a bill kept in the browser from before there was freight still opens and saves", async ({ page }) => {
+test("what a party paid last time is shown, and used with one press", async ({ page }) => {
   await owner(page, 29);
-  await newBill(page);
-  await add(page, "kabza", 1);
-  await expect(page.getByTestId("total")).toHaveText("₹53");
-  const changed = await page.evaluate(() => {
-    let n = 0;
-    for (const k of Object.keys(localStorage)) {
-      const text = localStorage.getItem(k)!;
-      const strip = (x: unknown): void => { if (x && typeof x === "object") { if ("freight" in x) { delete (x as { freight?: string }).freight; delete (x as { other?: object }).other; n++; } Object.values(x).forEach(strip); } };
-      try { const v = JSON.parse(text); strip(v); localStorage.setItem(k, JSON.stringify(v)); } catch { /* not ours */ }
-    }
-    return n;
-  });
-  expect(changed).toBe(1);
-  await page.reload();
-  await expect(page.getByTestId("total")).toHaveText("₹53");
-  await page.getByRole("button", { name: "Cash" }).click();
-  await page.getByRole("button", { name: "Save bill, ₹53" }).click();
-  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
-
-  // The next bill for a party shows what they paid last, and uses it with one press
   await newBill(page, "Wholesale");
   await add(page, "kabza", 10);
   const price = page.getByRole("textbox", { name: "Price of SS hinge 4 inch" });
@@ -540,7 +528,6 @@ test("a bill kept in the browser from before there was freight still opens and s
   await expect(page.getByText(/^Same price as last time/).filter({ visible: true })).toBeVisible(); // 45, in the demo data
   await price.fill("43");
   await expect(page.getByText(/^Last time they paid ₹45/).filter({ visible: true })).toBeVisible();
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).click();
   await page.getByRole("button", { name: "Save bill, ₹507" }).click();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
   await newBill(page, "Wholesale");
@@ -627,4 +614,122 @@ test("the owner changes a party's and a supplier's balance without money, and ta
   await expect(box).toContainText("After this: The shop owes them ₹32,500");
   await save.click();
   await expect(page.getByTestId("balance")).toHaveText("₹32,500");
+});
+
+test("leaving a bill clears it, after asking when it has items", async ({ page }) => {
+  await owner(page, 33);
+  const retail = page.getByRole("button", { name: /^Retail / }), box = page.getByRole("dialog", { name: "Leave this bill?" });
+  const parties = page.getByRole("link", { name: "Parties", exact: true }), sales = page.getByRole("heading", { name: "Sales", level: 1 });
+  // Only a party on it: nothing is asked, and nothing is kept
+  await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
+  await page.getByRole("button", { name: /^Wholesale / }).click();
+  await pickCustomer(page, "sunita");
+  await parties.click();
+  await expect(page.getByRole("heading", { name: "Parties", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(retail).toBeVisible();
+
+  // With items, a link asks. Staying keeps everything
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
+  await page.getByRole("button", { name: /^Wholesale / }).click();
+  await pickCustomer(page, "sunita");
+  await add(page, "kabza", 7);
+  await parties.click();
+  await expect(box).toContainText("1 item, ₹372 for Sunita Interiors. Leaving clears all of it.");
+  await box.getByRole("button", { name: "Stay on the bill" }).click();
+  await expect(page.getByLabel("Count of SS hinge 4 inch")).toHaveValue("7");
+  // So does the back button, twice in a row
+  for (const how of ["Stay on the bill", "Leave and clear"]) {
+    await page.goBack();
+    await expect(box).toBeVisible();
+    await expect(page).toHaveURL(/bills\/new$/);
+    await box.getByRole("button", { name: how }).click();
+  }
+  await expect(sales).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
+  await expect(retail).toBeVisible();
+
+  // Held for later, then away. A held bill that was not changed does not ask again
+  await retail.click();
+  await walkIn(page);
+  await add(page, "kabza", 2);
+  await page.getByRole("link", { name: "Stock", exact: true }).click();
+  await box.getByRole("button", { name: /Hold it for later/ }).click();
+  await expect(page.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
+  await page.goBack(); // to the bill's page, once, and it is empty
+  await expect(retail).toBeVisible();
+  await page.goBack();
+  await expect(sales).toBeVisible();
+  await page.getByRole("link", { name: /Walk-in, ₹106/ }).click();
+  await expect(page.getByLabel("Count of SS hinge 4 inch")).toHaveValue("2");
+  await expect(page.getByText("Cash ₹106")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Back" }).click();
+  await expect(sales).toBeVisible();
+  await expect(page.getByRole("link", { name: /Walk-in, ₹106/ })).toBeVisible();
+
+  // The menu's own "New bill" starts over, and so does a reload
+  await page.getByRole("navigation").getByRole("link", { name: "New bill" }).click();
+  await retail.click();
+  await add(page, "kabza", 1);
+  await page.getByRole("navigation").getByRole("link", { name: "New bill" }).click();
+  await box.getByRole("button", { name: "Leave and clear" }).click();
+  await expect(retail).toBeVisible();
+  await retail.click();
+  await add(page, "kabza", 1);
+  page.once("dialog", (d) => (expect(d.type()).toBe("beforeunload"), d.accept()));
+  await page.reload();
+  await expect(retail).toBeVisible();
+});
+
+test("a whole bill with only the keyboard: party, items, driver, save", async ({ page }) => {
+  await owner(page, 34);
+  await page.goto("/bills/new");
+  await expect(page.getByRole("button", { name: /^Retail / })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Customer" })).toBeFocused();
+  await page.keyboard.press("Enter"); // a walk-in
+  await expect(page.getByText("Pays now, in full")).toBeVisible();
+  const item = page.getByRole("combobox", { name: "Add an item" }), save = page.getByRole("button", { name: /^Save bill/ });
+  await expect(item).toBeFocused();
+  await page.keyboard.type("kabza");
+  await expect(matches(page).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
+  await expect(item).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Driver" })).toBeFocused();
+  await page.keyboard.type("raju");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Delivery at")).toBeFocused();
+  await page.keyboard.type("Site 9");
+  await page.keyboard.press("Enter");
+  await expect(save).toBeFocused();
+  // A walk-in cannot owe. A saved customer can, and is on credit without choosing it
+  await expect(page.getByText("Cash ₹531")).toBeVisible();
+  await payBy(page, "Cash", "500");
+  await expect(page.getByRole("dialog")).toContainText("A walk-in pays in full. Take ₹31 more, or choose a saved customer");
+  await expect(page.getByRole("dialog").getByRole("button", { name: /On credit/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Change the customer" }).click();
+  await pickCustomer(page, "sunita");
+  await expect(page.getByText("On credit", { exact: true })).toBeVisible();
+  await save.click();
+  await expect(page.getByText("₹531 on credit", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Close" }).click();
+  await expect(page.getByRole("heading", { name: "Sales", level: 1 })).toBeVisible();
+});
+
+test("a party over the limit pays old dues without leaving the bill", async ({ page }) => {
+  await owner(page, 35);
+  await newBill(page, "Wholesale");
+  await pickCustomer(page, "ramesh kumar");
+  await add(page, "mortise", 7);
+  await page.getByRole("button", { name: "Take a payment now" }).click();
+  await page.getByRole("button", { name: "Save payment, ₹1,977" }).click();
+  await expect(page.getByText("₹1,977 from Ramesh Kumar is saved.")).toBeVisible();
+  await expect(page.getByText("Over the credit limit")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save bill, ₹11,977" }).click();
+  await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
 });

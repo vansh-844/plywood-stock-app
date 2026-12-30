@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { matches, newBill, openCustomer, openItem, owner, superAdmin } from "./help";
+import { matches, newBill, openCustomer, openItem, owner, payBy, superAdmin, walkIn } from "./help";
 
 test("a sale on a phone: a cut size, a new customer and part credit", async ({ page }) => {
   await owner(page, 21);
@@ -15,15 +15,15 @@ test("a sale on a phone: a cut size, a new customer and part credit", async ({ p
   await expect(box.getByLabel("Full sheets used")).toHaveAttribute("placeholder", "2"); // three pieces fit on one 8x4 sheet
   await expect(box).toContainText("4×2.5 ft, 40 sq ft");
   await box.getByRole("button", { name: "Add to bill" }).tap();
-  await page.getByRole("button", { name: /Payment$/ }).tap();
-  await expect(page.getByTestId("total")).toHaveText("₹5,192"); // 4,400 + 18%
+  await expect(page.getByRole("button", { name: "Save bill, ₹5,192" })).toBeVisible(); // 4,400 + 18%
   await page.getByRole("combobox", { name: "Customer" }).fill("Naveen Carpenter");
   await page.getByRole("option", { name: /Add Naveen/ }).tap();
   await page.getByRole("dialog").getByLabel("Phone number").fill("98100 00077");
   await page.getByRole("dialog").getByRole("button", { name: "Save customer" }).tap();
   await expect(page.getByText("Owes nothing. Limit ₹25,000, 30 days to pay")).toBeVisible();
-  await page.getByRole("button", { name: "Cash" }).tap();
-  await page.getByLabel("Cash received").fill("3000");
+  await payBy(page, "Cash", "3000");
+  await page.getByRole("button", { name: "Done" }).tap();
+  await expect(page.getByText("Cash ₹3,000, rest on credit")).toBeVisible();
   await page.getByRole("button", { name: /Save bill/ }).tap();
   await expect(page.getByText("₹3,000 paid, ₹2,192 on credit")).toBeVisible();
   await openCustomer(page, "Naveen Carpenter");
@@ -51,34 +51,32 @@ test("a return on a phone, then more cash than the bill gives change", async ({ 
   await page.getByRole("combobox", { name: "Add an item" }).fill("hinge");
   await matches(page).first().tap();
   await page.getByRole("button", { name: "Add to bill" }).tap();
-  await page.getByRole("button", { name: /Payment$/ }).tap();
-  await page.getByRole("button", { name: "Cash" }).tap();
-  await page.getByLabel("Cash received").fill("100");
-  await expect(page.getByText("Give back ₹47")).toBeVisible(); // 45 + 18% = 53
+  await walkIn(page);
+  await payBy(page, "Cash", "100");
+  await expect(page.getByRole("dialog").getByText("Give back ₹47")).toBeVisible(); // 45 + 18% = 53
+  await page.getByRole("button", { name: "Done" }).tap();
   await page.getByRole("button", { name: /Save bill/ }).tap();
   await expect(page.getByRole("status").getByText("Give back ₹47")).toBeVisible();
 });
 
 test("on a phone: freight on a bill, then the party pays a supplier and their balance is changed", async ({ page }) => {
   await owner(page, 32);
-  const fits = async (what: string, known: string[] = []) => {
+  const fits = async (what: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${what} is too wide`).toBeLessThanOrEqual(0);
-    const { violations } = await new AxeBuilder({ page }).disableRules(known).analyze();
+    const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((v) => `${what} ${v.id}: ${v.nodes[0].html.slice(0, 160)}`)).toEqual([]);
   };
   await newBill(page, "Wholesale");
   await page.getByRole("combobox", { name: "Add an item" }).fill("hinge");
   await matches(page).first().tap();
   await page.getByRole("button", { name: "Add to bill" }).tap();
-  await page.getByRole("button", { name: /Payment$/ }).tap();
-  await page.getByText("Freight and other charges").tap();
+  await page.getByRole("button", { name: "Freight and charges" }).tap();
   await page.getByLabel("Freight").fill("47");
   await page.getByLabel("Other charge").fill("20");
-  await expect(page.getByTestId("total")).toHaveText("₹120"); // 53 + 67
-  await fits("a bill with freight", ["definition-list"]); // the GST buttons sit inside the list of totals, since before there was freight
+  await expect(page.getByRole("button", { name: "Save bill, ₹120" })).toBeVisible(); // 53 + 67
+  await fits("a bill with freight");
   await page.getByRole("combobox", { name: "Party" }).fill("ramesh con");
   await page.getByRole("option", { name: /Ramesh Contractor/ }).tap();
-  await page.getByRole("button", { name: "Nothing now, all on credit" }).tap();
   await page.getByRole("button", { name: /Save bill/ }).tap();
   await expect(page.getByText("Write what the other charge is for")).toBeVisible();
   await page.getByLabel("What for").fill("Loading");

@@ -68,7 +68,7 @@ This is small code of our own (`auth.ts`, `secrets.ts`), because ready-made logi
 
 ## The bill being typed
 
-It lives in the browser's localStorage, one per shop and person, so a closed tab loses nothing. `src/lib/draft.ts` turns the boxes into amounts with the same `calcBill` the server uses. Parts that read localStorage load with `ssr: false` through a small `*-loader.tsx` file.
+It lives only in the page (`new-bill.tsx`). Leaving, reloading or closing the tab clears it on purpose, after asking when it has items (`src/ui/leave.ts`). To keep one, hold it: held bills are in the database. Payments being typed are different: they stay in the browser's localStorage, one set per shop and person. `src/lib/draft.ts` turns the boxes into amounts with the same `calcBill` the server uses. Parts that read localStorage load with `ssr: false` through a small `*-loader.tsx` file.
 
 ## Files
 

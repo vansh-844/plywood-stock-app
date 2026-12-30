@@ -147,19 +147,34 @@ function owed(d: Doc, b: Bill) {
   d.y += 8;
 }
 
-export function billPdf(shop: Shop, b: Bill): Promise<Buffer> {
+/** `rate: false` is for whoever takes the goods: everything but the money. No rates, amounts, tax, charges, total, payments or balance. */
+export function billPdf(shop: Shop, b: Bill, { rate = true } = {}): Promise<Buffer> {
   return make(`Bill ${b.number}`, (d) => {
     const plain = b.gstMode === "none";
-    head(d, shop, shop.gstin && !plain ? "TAX INVOICE" : "BILL", [["Bill number", b.number], ["Date", fullDay(b.day)], ...(b.saleType ? [["Sale", b.saleType === "wholesale" ? "Wholesale" : "Retail"] as [string, string]] : []),
-      ...(b.deliveryDate ? [["Delivery date", fullDay(b.deliveryDate)] as [string, string]] : []), ...(plain ? [] : ([["Place of supply", `${STATES[b.placeState]} (${b.placeState})`], ["Reverse charge", "No"]] as [string, string][]))]);
+    head(d, shop, rate && shop.gstin && !plain ? "TAX INVOICE" : "BILL", [["Bill number", b.number], ["Date", fullDay(b.day)], ...(b.saleType ? [["Sale", b.saleType === "wholesale" ? "Wholesale" : "Retail"] as [string, string]] : []),
+      ...(b.deliveryDate ? [["Delivery date", fullDay(b.deliveryDate)] as [string, string]] : []), ...(plain || !rate ? [] : ([["Place of supply", `${STATES[b.placeState]} (${b.placeState})`], ["Reverse charge", "No"]] as [string, string][]))]);
     if (b.status === "cancelled") {
       d.font("b").fontSize(12).fillColor("#A33B00").text(`CANCELLED: ${b.cancelReason}`, L, d.y);
       d.y += 6;
     }
+    const top = d.y;
     party(d, "Bill to", b);
-    const driver = [b.driverName, b.driverPhone && phoneText(b.driverPhone), b.vehicle].filter(Boolean).join(", ");
-    for (const t of [b.deliveryAt && `Deliver at: ${b.deliveryAt}`, driver && `Driver: ${driver}`]) if (t) d.font("r").fontSize(9).text(t, L, d.y, { width: W });
-    if (b.deliveryAt || driver) d.y += 6;
+    if (b.driverName || b.vehicle) {
+      const left = d.y, o = { width: R - 380 };
+      d.font("r").fontSize(8).fillColor(SOFT).text("Driver", 380, top, o);
+      d.font("b").fontSize(11).fillColor(INK).text(b.driverName || "Not named", o).font("r").fontSize(9);
+      for (const t of [b.driverPhone && `Phone ${phoneText(b.driverPhone)}`, b.vehicle && `Vehicle ${b.vehicle}`]) if (t) d.text(t, o);
+      d.y = Math.max(left, d.y + 8);
+    }
+    if (b.deliveryAt) {
+      d.font("r").fontSize(9).text(`Deliver at: ${b.deliveryAt}`, L, d.y, { width: W });
+      d.y += 6;
+    }
+    const foot = [b.note && `Remarks: ${b.note}`, shop.billFooter].filter(Boolean).join("\n");
+    if (!rate) {
+      table(d, [{ head: "", w: 22 }, { head: "Item", w: 341 }, { head: "HSN", w: 60 }, { head: "Quantity", w: 100, right: true }], b.lines.map((l, i) => [String(i + 1), describe(l, l.qty), l.hsn, quantity(l, l.qty)]));
+      return sign(d, shop, foot);
+    }
     const off = b.lines.some((l) => l.discount + l.billDiscount > 0);
     const cols: Col[] = [{ head: "", w: 22 }, { head: "Item", w: (off ? 172 : 222) + (plain ? 35 : 0) }, { head: "HSN", w: 45 }, { head: "Quantity", w: 72, right: true }, { head: "Rate", w: 52, right: true },
       ...(off ? [{ head: "Discount", w: 50, right: true }] : []), ...(plain ? [] : [{ head: "GST", w: 35, right: true }]), { head: plain ? "Amount" : "Taxable value", w: 75, right: true }];
@@ -178,7 +193,7 @@ export function billPdf(shop: Shop, b: Bill): Promise<Buffer> {
     d.y += 8;
     owed(d, b);
     if (!plain) taxTable(d, b.lines, b.interState);
-    sign(d, shop, [b.note && `Remarks: ${b.note}`, shop.billFooter].filter(Boolean).join("\n"));
+    sign(d, shop, foot);
   });
 }
 
