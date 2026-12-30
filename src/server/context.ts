@@ -10,8 +10,8 @@ export type User = {
 };
 export type Ctx = { tx: Tx; businessId: string; user: User; deviceId: string | null; today: string };
 
-export const isOwner = (ctx: Ctx) => ctx.user.role !== "worker";
-export const mayPayOut = (ctx: Ctx) => isOwner(ctx) || ctx.user.can_pay_out;
+export const isOwner = (ctx: Pick<Ctx, "user">) => ctx.user.role !== "worker";
+export const mayPayOut = (ctx: Pick<Ctx, "user">) => isOwner(ctx) || ctx.user.can_pay_out;
 
 export async function loadUser(tx: Tx, id: string): Promise<User | null> {
   return tx.maybe<User>("select id, name, role, max_discount_bp, max_credit_per_bill, can_pay_out from users where id = $1 and active", [id]);

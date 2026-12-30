@@ -25,6 +25,10 @@ screen (browser) ── call("saveBill", input) ─► /api/do ─► runAction 
 
 Pages call `read()` from `auth.ts`, which sends people without a sign-in to `/sign-in`, and workers away from pages marked `{ owner: true }`. Nothing is cached between requests: an old balance or stock count is worse than a few milliseconds. That is why `cacheComponents` is off.
 
+A page appears before its data. `loading.tsx` next to each page shows its skeleton while the menu link is followed, and a list inside a page has its own `<Suspense>`, keyed by what was asked for, because a change of day or search does not show `loading.tsx` again. The answer has begun by the time something turns out to be missing, so a bill that is not there says so on screen with status 200. Files and `/api` still answer 404.
+
+A shop can have thousands of items. Stock sends the first 50, and `/api/stock` gives the rest while scrolling and searches all of them on the server. The screen says which shop it shows (`x-shop`), so a tab left open on another shop gets nothing. Parties and long histories are read whole and drawn 50 rows at a time. New bill and New purchase still get every item, because their search must answer at once while typing. Links in long lists have `prefetch={false}`, or each row on screen would be a request.
+
 The menu asks `/api/pulse` every 20 seconds. When the number changes, the page reads again.
 
 ## Keeping businesses apart

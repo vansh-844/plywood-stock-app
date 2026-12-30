@@ -13,6 +13,8 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 - Show the effect before saving: what they will owe, change to give back, stock left. On New bill credit is already chosen, so how they pay is one quiet line next to Save, with a Change button.
 - Say what is wrong next to where it is wrong, and what to do. Never clear what was typed.
 - Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later. Ask with `Confirm`, not with the browser's own box.
+- While data is on the way, show the page itself: titles, labels and buttons with their real words, and grey shapes only where data will be, in the same places and sizes so nothing jumps. No spinners, no "Loading". Buttons that need the data look switched off. What a worker may not see has no shape either (`owner-only`, `pay-out-only`). When a list changes, the old rows stay, paler, until the new ones are here.
+- Long lists come in parts while scrolling. The back button returns to the same place in them.
 - Buttons and rows are at least 44 px high. Body text is 16 px, and nothing is smaller than 13 px.
 - Orange is for warnings and money going out. Never use colour alone, always a word too.
 - Check at 390 px and 1280 px wide.
@@ -41,6 +43,9 @@ The fonts are Figtree for English and Anek Devanagari for names typed in Hindi, 
 | `Finder`, `DayButtons`, `Chips`, `Pages` | A list by day with search, and the choices above it |
 | `DeliveryFields`, `ReturnList` | Delivery and driver, and the two lists of returns |
 | `SearchBox`, `Finish` | The large box on top of a list, and the screen after a save |
+| `Bones` and the other parts of `skeleton.tsx` | The grey shapes of a page before its data. They wait 0.12 s, so a quick page does not flash |
+| `UpTitle` | A title whose way back is the page above, for skeletons that do not know the id |
+| `LazyRows`, `Below`, `useKept` | Rows drawn as they are scrolled to, and the same place after the back button |
 | `Front` | Where people sign in |
 | `call`, `useCall` | Saving, with the busy state and the error |
 | `useStored` | Typing that survives a closed tab. Used by Payments, not by New bill |

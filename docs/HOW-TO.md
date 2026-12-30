@@ -40,7 +40,7 @@ Make changes in a way the running app survives, because the database changes a m
 
 ## Add a page
 
-`src/app/(shop)/name/page.tsx` reads with `read()` and passes plain data to a client part. Owner pages use `read(…, { owner: true })`. Add it to `PLACES` in `src/ui/nav.tsx` only if it is one of the main places. Add its path to the last test in `tests/e2e/phone.spec.ts`, which checks width and accessibility.
+`src/app/(shop)/name/page.tsx` reads with `read()` and passes plain data to a client part. Owner pages use `read(…, { owner: true })`. Add it to `PLACES` in `src/ui/nav.tsx` only if it is one of the main places. Put a `loading.tsx` next to it with the page's real words and grey shapes for its data, from `src/ui/skeleton.tsx`. A test fails without one. Add its path to the last test in `tests/e2e/phone.spec.ts`, which checks width and accessibility.
 
 ## Change a tax rule or rate
 

@@ -16,7 +16,7 @@ const PLACES: Place[] = [
 ];
 
 /** Bottom menu on a phone, side menu on a laptop. The number shows requests for the owner or answers for a worker. */
-export function Nav({ shopId, shop, user, owner, admin, waiting }: { shopId: string; shop: string; user: string; owner: boolean; admin: boolean; waiting: number }) {
+export function Nav({ shopId, shop, user, owner, payOut, admin, waiting }: { shopId: string; shop: string; user: string; owner: boolean; payOut: boolean; admin: boolean; waiting: number }) {
   const path = usePathname(), router = useRouter();
   const [asked, setAsked] = useState<{ base: number; n: number } | null>(null);
   const n = asked?.base === waiting ? asked.n : waiting;
@@ -44,7 +44,7 @@ export function Nav({ shopId, shop, user, owner, admin, waiting }: { shopId: str
   const under = (h: string) => path === h || (h !== "/" && path.startsWith(h + "/"));
   const who = admin ? "Super admin" : user;
   return (
-    <header data-shop={shopId} className="relative z-20 md:sticky md:top-0 md:flex md:h-dvh md:w-[228px] md:shrink-0 md:flex-col md:gap-1 md:overflow-y-auto md:bg-pine md:px-3 md:py-4 md:text-white">
+    <header data-shop={shopId} data-owner={owner || undefined} data-pay-out={payOut || undefined} className="relative z-20 md:sticky md:top-0 md:flex md:h-dvh md:w-[228px] md:shrink-0 md:flex-col md:gap-1 md:overflow-y-auto md:bg-pine md:px-3 md:py-4 md:text-white">
       {admin && <Link href="/admin" className="flex min-h-11 items-center gap-2 bg-pine px-[18px] text-[15px] font-semibold text-white md:mb-1.5 md:rounded-xl md:bg-white md:px-3 md:font-bold md:text-ink"><Icon name="back" size={19} weight={2.2} />All shops</Link>}
       <div className="who absolute top-full left-[18px] mt-4 max-w-[calc(100vw-100px)] md:static md:mt-0 md:flex md:max-w-none md:items-center md:gap-3 md:px-2 md:pt-1 md:pb-4">
         <span className="max-md:hidden"><Mark /></span>

@@ -1,6 +1,7 @@
 import "server-only";
 import { ageDues, dueNow, type Aged, type DueNow, type Entry } from "@/lib/dues";
-import type { Method } from "@/lib/labels";
+import { itemText, type Method } from "@/lib/labels";
+import { find } from "@/lib/search";
 import { cashMoved } from "./actions/money";
 import { isOwner, type Ctx } from "./context";
 
@@ -14,12 +15,36 @@ export type Item = {
   id: string; name: string; category: string; brand: string; grade: string; unit: "sqft" | "each"; dimUnit: "ft" | "in" | null; word: string;
   allowFraction: boolean; rate: number; gstBp: number; hsn: string; sizes: Size[];
 };
-/** All items on sale. Small enough for a shop to send whole, which makes search instant. */
-export async function catalogue(ctx: Ctx): Promise<Item[]> {
+/** All items on sale, or only some. New bill and New purchase get all, which makes search instant there and keeps the counts at hand. */
+export async function catalogue(ctx: Ctx, ids: string[] | null = null): Promise<Item[]> {
   return ctx.tx.many<Item>(
     `select p.id, p.name, p.category, p.brand, p.grade, p.unit, p.dim_unit as "dimUnit", p.word, p.allow_fraction as "allowFraction", p.rate, p.gst_bp as "gstBp", p.hsn,
        json_agg(json_build_object('id', s.id, 'length', s.length, 'width', s.width, 'qty', s.qty, 'low', s.low_level) order by s.length desc nulls last, s.width desc) as sizes
-       from products p join stock_items s on s.product_id = p.id and s.active where p.active group by p.id order by p.category, p.name`);
+       from products p join stock_items s on s.product_id = p.id and s.active where p.active and ($1::uuid[] is null or p.id = any($1)) group by p.id order by p.category, p.name, p.id`, [ids]);
+}
+
+/** What the Stock page can be asked for. `from` counts items, for the next part of the list. */
+export type StockAsk = { q?: string; low?: boolean; kind?: string; from?: number };
+export type StockPart = { rows: Item[]; more: boolean };
+const isLow = (s: Size) => s.low !== null && s.qty <= s.low;
+/** Items for the Stock page, a part at a time: a shop can have thousands. Search works as on New bill, so it looks through all of them here. */
+export async function stockPart(ctx: Ctx, { q = "", low = false, kind = "", from = 0 }: StockAsk): Promise<StockPart> {
+  const at = Math.max(0, from);
+  if (q.trim()) {
+    const fits = (await catalogue(ctx)).filter((i) => (!kind || i.category === kind) && (!low || i.sizes.some(isLow)));
+    return paged(find(q, fits, itemText, at + SIZE + 1).slice(at));
+  }
+  // Which items first, then their sizes, so the database adds up the sizes of one part only
+  const ids = (await ctx.tx.many<{ id: string }>(
+    `select p.id from products p where p.active and ($1 = '' or p.category = $1)
+        and exists (select 1 from stock_items s where s.product_id = p.id and s.active and (not $2 or s.qty <= s.low_level)) order by p.category, p.name, p.id limit $3 offset $4`, [kind, low, SIZE + 1, at])).map((r) => r.id);
+  return paged(await catalogue(ctx, ids));
+}
+/** What stands above the list of the Stock page. */
+export async function stockFacts(ctx: Ctx) {
+  const kinds = await ctx.tx.many<{ kind: string }>("select distinct category as kind from products p where active and category <> '' and exists (select 1 from stock_items s where s.product_id = p.id and s.active) order by 1");
+  const { n } = await ctx.tx.one<{ n: number }>("select count(*) as n from stock_items s join products p on p.id = s.product_id where p.active and s.active and s.qty <= s.low_level");
+  return { kinds: kinds.map((k) => k.kind), low: n };
 }
 
 export type Customer = {

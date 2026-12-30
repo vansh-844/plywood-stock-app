@@ -302,7 +302,9 @@ test("owner pages and files are closed to workers and to other shops", async ({ 
   expect((await gst.body()).subarray(0, 2).toString()).toBe("PK"); // an Excel file
 
   const stranger = await another(browser, 13);
-  expect((await stranger.goto(bill))!.status()).toBe(404);
+  await stranger.goto(bill); // the page starts before the bill is looked up, so it says so on screen instead of with a 404
+  await expect(stranger.getByRole("heading", { name: "This page is not here" })).toBeVisible();
+  expect(await stranger.content()).not.toMatch(/Imran|26-27\//);
   expect((await stranger.request.get(`/api/files/bill/${bill.split("/").pop()}`)).status()).toBe(404);
   await stranger.context().close();
 

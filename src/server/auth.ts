@@ -43,14 +43,19 @@ export async function findSession(session: string, device: string): Promise<Foun
   return user && { businessId: row.business_id, user, deviceId: row.device_id };
 }
 
-/** For pages. Sends people who are not signed in to the sign-in page. */
-export async function read<T>(work: (ctx: Ctx) => Promise<T>, more: { owner?: boolean } = {}): Promise<T> {
+/** Who is looking at a page. Sends people who are not signed in to the sign-in page, and workers away from the owner's pages. */
+export async function signedIn(more: { owner?: boolean } = {}): Promise<Found> {
   const who = await currentUser();
   if (!who) {
     const next = safeNext((await headers()).get("x-next"));
     redirect((await currentAdmin()) ? "/admin" : next === "/" ? "/sign-in" : `/sign-in?next=${next}`);
   }
   if (more.owner && who.user.role === "worker") redirect("/");
+  return who;
+}
+/** For pages: `signedIn`, then reads what the page shows. */
+export async function read<T>(work: (ctx: Ctx) => Promise<T>, more: { owner?: boolean } = {}): Promise<T> {
+  const who = await signedIn(more);
   return inBusiness(who.businessId, (tx) => work(makeCtx(tx, who.businessId, who.user, who.deviceId)));
 }
 

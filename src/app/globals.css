@@ -139,6 +139,20 @@
   .totals dt.sum { margin-right: -16px; font-size: 19px; }
   .totals dd.sum { justify-content: flex-end; font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; }
 
+  /* Grey shapes while the data is on the way. They wait a moment, so a page that opens at once does not flicker. See src/ui/skeleton.tsx */
+  .bones { animation: bones-in 0.2s 0.12s ease-out both; }
+  .bones-now { animation: none; }
+  .bone, .bone-block { background: var(--bone, var(--color-soft2)); }
+  .bone { display: inline-block; max-width: 100%; height: 0.72em; border-radius: 6px; vertical-align: middle; }
+  .bone-block { display: inline-block; vertical-align: top; }
+  .panel, .tray { --bone: #dce1db; }
+  .bones > [aria-hidden] { pointer-events: none; }
+  /* What only some people have, on a page that does not know yet who is looking. The menu does */
+  body:not(:has([data-owner])) .owner-only, body:not(:has([data-pay-out])) .pay-out-only { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .bones .bone, .bones .bone-block { animation: bones-breathe 1s 0.5s ease-in-out infinite alternate; }
+  }
+
   /* A page. Pages with one thing to do are narrow: add a max-w */
   .page { display: flex; width: 100%; flex: 1; flex-direction: column; gap: 16px; margin-inline: auto; }
   .title { font-size: 23px; line-height: 1.2; letter-spacing: -0.02em; }
@@ -161,3 +175,6 @@
     [data-back] h1 { font-size: 25px; }
   }
 }
+
+@keyframes bones-in { from { opacity: 0; } }
+@keyframes bones-breathe { to { opacity: 0.6; } }
