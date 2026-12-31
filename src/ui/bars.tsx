@@ -42,7 +42,7 @@ export function Bars({ label, bars, series, side, tell }: { label: string; bars:
             </div>
             <div className="relative h-6 text-[13px] text-muted">
               {bars.map((b, i) => (i % many === 0 || i % few === 0) && (
-                <span key={b.key} className={`absolute top-1.5 -translate-x-1/2 whitespace-nowrap ${i % few ? "max-md:hidden" : ""} ${i % many ? "md:hidden" : ""} ${i === 0 && bars.length > 40 ? "translate-x-0!" : ""}`} style={{ left: `${((i + 0.5) / bars.length) * 100}%` }}>{b.short}</span>
+                <span key={b.key} className={`absolute top-1.5 -translate-x-1/2 whitespace-nowrap ${i % few ? "max-md:hidden" : ""} ${i % many ? "md:hidden" : ""}`} style={{ left: `clamp(21px, ${((i + 0.5) / bars.length) * 100}%, 100% - 21px)` }}>{b.short}</span>
               ))}
             </div>
           </div>
