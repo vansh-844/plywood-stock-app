@@ -17,7 +17,7 @@ export default async function Page({ params }: PageProps<"/ok/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { a, owner } = await read(async (ctx) => ({ a: isOwner(ctx) ? await approval(ctx, id) : null, owner: isOwner(ctx) }));
-  if (!owner) return <div className="page max-w-[640px]"><Head title="Override request" back="/" /><Empty icon="lock">Only the owner can open this. Sign out, then sign in as the owner.</Empty></div>;
+  if (!owner) return <div className="page max-w-[640px]"><Head title="Override request" back="/sales" /><Empty icon="lock">Only the owner can open this. Sign out, then sign in as the owner.</Empty></div>;
   if (!a) notFound();
   return (
     <div className="page max-w-[640px]">

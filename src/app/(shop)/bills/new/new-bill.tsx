@@ -194,7 +194,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, c
   const n = d.lines.length, others = held.filter((h) => h.id !== d.heldId);
   const heldList = <HeldList held={others} busy={busy} onOpen={openHeld} onRemove={setSure} />;
   const removeHeld = sure && sure !== "clear" && <Confirm title={`Remove the held bill for ${sure.label}?`} button="Remove" onYes={() => dropHeld(sure)} onClose={() => setSure(null)} />;
-  const back = <Link href="/" aria-label="Back" className="icon-btn"><Icon name="back" size={21} weight={2.1} /></Link>;
+  const back = <Link href="/sales" aria-label="Back" className="icon-btn"><Icon name="back" size={21} weight={2.1} /></Link>;
   const leaveBox = leave.asking && <LeaveBox text={`${count(n, "item")}, ${inr(total)}${customer ? ` for ${customer.name}` : ""}`} busy={busy} error={error} onStay={leave.stay} onLeave={leave.go}
     onHold={() => run(async () => { await call("holdBill", holdInput(d)); router.refresh(); leave.go(); })} />;
   if (!d.saleType)

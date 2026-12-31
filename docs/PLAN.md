@@ -51,6 +51,8 @@
 
 Added on 30 December 2026, from what the shop's old software did: the party's balance on the bill, freight and another charge, the last price a party paid, a party paying a supplier directly, and changing a balance without money. See RULES.md.
 
+Added on 31 December 2026: the owner's Reports page, where the owner now lands, with eight reports: sales, quantity, top items, top parties, profit on goods, who owes, money in and out, and stock to act on. See RULES.md.
+
 ## Defaults chosen while building, not the owner's decisions
 
 | Question | Built as | Cost to change later |

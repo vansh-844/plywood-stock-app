@@ -50,7 +50,7 @@ export async function signedIn(more: { owner?: boolean } = {}): Promise<Found> {
     const next = safeNext((await headers()).get("x-next"));
     redirect((await currentAdmin()) ? "/admin" : next === "/" ? "/sign-in" : `/sign-in?next=${next}`);
   }
-  if (more.owner && who.user.role === "worker") redirect("/");
+  if (more.owner && who.user.role === "worker") redirect("/sales");
   return who;
 }
 /** For pages: `signedIn`, then reads what the page shows. */

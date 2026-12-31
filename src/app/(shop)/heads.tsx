@@ -13,3 +13,10 @@ export const SalesHead = () => <Head title="Sales"><Link className="btn btn-main
 export const PurchasesHead = ({ owner }: Who) => <Head title="Purchases"><Link className="btn btn-main" href="/purchases/new"><Icon name="plus" size={19} />New purchase</Link>{owner !== false && <Link className={`btn btn-big ${only(owner)}`} href="/purchase-returns"><Icon name="ret" size={19} />Purchase returns</Link>}</Head>;
 export const PartiesHead = () => <Head title="Parties"><Link className="btn btn-main max-md:bg-soft2 max-md:text-ink" href="/customers/new"><Icon name="plus" size={19} />New party</Link></Head>;
 export const StockHead = ({ owner }: Who) => <Head title="Stock">{owner !== false && <Link className={`btn btn-big ${only(owner)}`} href="/stock/new"><Icon name="plus" size={19} />New item</Link>}<Link className="btn btn-main" href="/purchases/new"><Icon name="truck" />New purchase</Link></Head>;
+/** Reports and Today are one place in the menu. The owner lands on the first. */
+export const OwnerTabs = ({ at }: { at: "reports" | "today" }) => (
+  <nav aria-label="Reports or today" className="seg w-full max-md:mt-0 md:w-80">
+    <Link href="/reports" aria-current={at === "reports" ? "page" : undefined}>Reports</Link>
+    <Link href="/today" aria-current={at === "today" ? "page" : undefined}>Today</Link>
+  </nav>
+);

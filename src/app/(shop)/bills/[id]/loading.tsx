@@ -3,7 +3,7 @@ import { Block, Bone, Bones, RowBones, TitleBones, TotalBones } from "@/ui/skele
 export default function Loading() {
   return (
     <>
-      <TitleBones title="Bill" name back="/" buttons={3} />
+      <TitleBones title="Bill" name back="/sales" buttons={3} />
       <Bones>
         <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-4">

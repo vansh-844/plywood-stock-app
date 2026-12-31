@@ -21,7 +21,7 @@ test("a page shows at once with grey shapes, then its data", async ({ page }) =>
     if (!r.request().headers()["next-router-prefetch"]) await held;
     await r.continue();
   });
-  await page.getByRole("link", { name: "Parties" }).click();
+  await page.getByRole("link", { name: "Parties", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Parties", exact: true })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Opening" })).toHaveCount(1);
   await expect(page.locator(".bones .row").first()).toBeAttached();

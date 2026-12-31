@@ -1,5 +1,5 @@
 import { Block, Bone, Bones, RowBones, SearchBones } from "@/ui/skeleton";
-import { SalesHead } from "./heads";
+import { SalesHead } from "../heads";
 
 export default function Loading() {
   return (

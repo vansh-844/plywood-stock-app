@@ -9,6 +9,7 @@ import { read, signedIn } from "@/server/auth";
 import * as q from "@/server/queries";
 import { Empty, H2, Head, Note, Tile, Words } from "@/ui/bits";
 import { Avatar, goodsIcon, Icon, Pic } from "@/ui/icons";
+import { OwnerTabs } from "../heads";
 import { CloseDay } from "./close-day";
 import { Approvals } from "./approvals";
 import { DayBones } from "./day-bones";
@@ -24,6 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/today">) {
         <Link className="btn" href={`/today?day=${addDays(day, -1)}`}><Icon name="back" size={19} />Day before</Link>
         {!now && <Link className="btn" href={`/today?day=${addDays(day, 1)}`}>Next day<Icon name="next" size={18} weight={2.2} /></Link>}
       </Head>
+      <OwnerTabs at="today" />
       <Suspense key={day} fallback={<DayBones now />}><Day day={day} /></Suspense>
     </>
   );
@@ -39,7 +41,7 @@ async function Day({ day }: { day: string }) {
       <Approvals waiting={waiting} />
       {backup?.late && <Note>The last backup was on {showTime(backup.at)}. Tell the person who looks after the app.</Note>}
       <div className="grid grid-cols-2 gap-2 md:gap-3 lg:grid-cols-3">
-        <Tile label="Sold" value={inr(d.sold)} note={count(d.bills, "bill")} href={`/?day=${day}`} />
+        <Tile label="Sold" value={inr(d.sold)} note={count(d.bills, "bill")} href={`/sales?day=${day}`} />
         <Tile label="New credit" value={inr(d.credit)} note={d.creditors ? count(d.creditors, "party") : "None"} />
         <Tile label="Cash from sales" value={inr(d.saleCash)} />
         <Tile label="UPI, bank and cheque" value={inr(d.saleBank)} note="From sales" />

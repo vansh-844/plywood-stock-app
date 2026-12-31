@@ -16,7 +16,7 @@ export function Returns({ kind, owner, f, load }: { kind: Kind; owner: boolean; 
   const sale = kind === "sale", path = PATHS[kind];
   return (
     <>
-      <Head title={sale ? "Sale returns" : "Purchase returns"} back={sale ? "/" : "/purchases"} />
+      <Head title={sale ? "Sale returns" : "Purchase returns"} back={sale ? "/sales" : "/purchases"} />
       {owner && <Chips label="Which returns" items={[{ href: "/returns", text: "Sale returns", on: sale }, { href: "/purchase-returns", text: "Purchase returns", on: !sale }]} />}
       <Finder path={path} label={sale ? "Return, bill number or name" : "Return, purchase number or supplier"} q={f.q} day={f.day} today={today()} />
       <Suspense key={`${f.q} ${f.day} ${f.page}`} fallback={<Bones now><RowBones n={3} tag /></Bones>}><ReturnList kind={kind} f={f} load={load} /></Suspense>
