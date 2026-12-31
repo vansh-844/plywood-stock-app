@@ -3,6 +3,7 @@ import { add, another, matches, newBill, openCustomer, openItem, owner, payBy, p
 
 test("a sale with the keyboard, part paid, then the account and stock are right", async ({ page }) => {
   await owner(page, 1);
+  await page.goto("/sales");
   await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
   await page.getByRole("button", { name: /^Wholesale/ }).click();
   await add(page, "18 bwp 8x4", 6);
@@ -38,7 +39,7 @@ test("a sale with the keyboard, part paid, then the account and stock are right"
 test("a worker over the limit asks the owner, who allows it from another screen", async ({ page, browser }) => {
   await owner(page, 2);
   await worker(page);
-  await expect(page.getByRole("link", { name: "Today" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Reports" })).toHaveCount(0);
   await newBill(page);
   await add(page, "mortise", 1);
   await page.getByRole("textbox", { name: "Price of Mortise lock set" }).fill("1305");
@@ -58,7 +59,7 @@ test("a worker over the limit asks the owner, who allows it from another screen"
   await boss.getByRole("button", { name: "Allow" }).click();
   await expect(boss.getByRole("button", { name: "Allow" })).toHaveCount(0);
 
-  await page.goto("/");
+  await page.goto("/sales");
   await page.getByRole("link", { name: /Owner said yes/ }).click();
   await page.getByRole("button", { name: /Save bill/ }).click();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
@@ -102,7 +103,7 @@ test("a bill is not saved twice when the answer gets lost", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Bill 26-27/4 is saved" })).toBeVisible();
   await page.goto("/bills"); // the old address still works
   await expect(page.getByTestId("sales")).toContainText("2 bills, ₹1,865");
-  await page.goto("/?q=26-27/");
+  await page.goto("/sales?q=26-27/");
   await expect(page.getByRole("main").getByRole("link", { name: /26-27\// })).toHaveCount(4);
 });
 
@@ -121,7 +122,7 @@ test("hold a bill, serve someone else, open it again, and copy an old one", asyn
   await expect(page.getByText("Sunita Interiors").first()).toBeVisible();
   await page.getByText("Held bills, 1").click();
   await expect(page.getByText(/Walk-in, ₹/)).toBeVisible();
-  await page.goto("/?q=26-27/1");
+  await page.goto("/sales?q=26-27/1");
   await page.getByRole("main").getByRole("link", { name: /Imran/ }).click();
   await page.getByRole("link", { name: "Make a new bill like this" }).click();
   await expect(page.getByText("Copied from bill 26-27/1 at today's prices.")).toBeVisible();
@@ -294,7 +295,7 @@ test("a lost phone: added with a code, then removed", async ({ page, browser }) 
 
 test("owner pages and files are closed to workers and to other shops", async ({ page, browser }) => {
   await owner(page, 12);
-  await page.goto("/?q=imran");
+  await page.goto("/sales?q=imran");
   const bill = (await page.getByRole("main").getByRole("link", { name: /Imran/ }).getAttribute("href"))!;
   const month = new Date().toISOString().slice(0, 7);
   const gst = await page.request.get(`/api/files/gst/${month}`);
@@ -309,9 +310,9 @@ test("owner pages and files are closed to workers and to other shops", async ({ 
   await stranger.context().close();
 
   await worker(page);
-  for (const path of ["/today", "/gst", "/changes", "/settings/people", "/settings/shop", "/stock/new", "/purchase-returns"]) {
+  for (const path of ["/reports", "/today", "/gst", "/changes", "/settings/people", "/settings/shop", "/stock/new", "/purchase-returns"]) {
     await page.goto(path);
-    await expect(page, path).toHaveURL(/3100\/$/);
+    await expect(page, path).toHaveURL(/3100\/sales$/);
   }
   expect((await page.request.get(`/api/files/gst/${month}`, { maxRedirects: 0 })).status()).toBe(307);
   await page.goto("/payments?out=1");
@@ -379,7 +380,7 @@ test("a party over the credit limit needs an override, asked for by link and all
   await expect(boss.getByText("Allowed by Malik ji. Suresh can save the bill now")).toBeVisible();
   await boss.context().close();
 
-  await page.goto("/");
+  await page.goto("/sales");
   await page.getByRole("link", { name: /Owner said yes/ }).click();
   await page.getByRole("button", { name: "Save bill, ₹11,977" }).click();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
@@ -424,7 +425,7 @@ test("a bill with its date, remarks, own GST and a new driver, changed later", a
   await page.getByRole("button", { name: "HR55A7788" }).click();
   await page.getByRole("button", { name: "Save delivery" }).click();
   await expect(delivery).toContainText("HR55A7788");
-  await page.goto(`/?day=${day}&type=retail`);
+  await page.goto(`/sales?day=${day}&type=retail`);
   await expect(page.getByTestId("sales")).toContainText("1 retail bill, ₹450");
   await page.getByRole("link", { name: "Wholesale", exact: true }).click();
   await expect(page.getByText("No wholesale sales on this day")).toBeVisible();
@@ -623,6 +624,7 @@ test("leaving a bill clears it, after asking when it has items", async ({ page }
   const retail = page.getByRole("button", { name: /^Retail / }), box = page.getByRole("dialog", { name: "Leave this bill?" });
   const parties = page.getByRole("link", { name: "Parties", exact: true }), sales = page.getByRole("heading", { name: "Sales", level: 1 });
   // Only a party on it: nothing is asked, and nothing is kept
+  await page.goto("/sales");
   await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
   await page.getByRole("button", { name: /^Wholesale / }).click();
   await pickCustomer(page, "sunita");
@@ -632,7 +634,7 @@ test("leaving a bill clears it, after asking when it has items", async ({ page }
   await expect(retail).toBeVisible();
 
   // With items, a link asks. Staying keeps everything
-  await page.goto("/");
+  await page.goto("/sales");
   await page.getByRole("main").getByRole("link", { name: "New bill" }).click();
   await page.getByRole("button", { name: /^Wholesale / }).click();
   await pickCustomer(page, "sunita");
@@ -734,4 +736,58 @@ test("a party over the limit pays old dues without leaving the bill", async ({ p
   await expect(page.getByText("Over the credit limit")).toHaveCount(0);
   await page.getByRole("button", { name: "Save bill, ₹11,977" }).click();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
+});
+
+test("the owner lands on Reports, changes what it shows, and finds Today on it", async ({ page, browser }) => {
+  await owner(page, 36);
+  await expect(page).toHaveURL(/\/reports$/);
+  const total = page.getByTestId("total"), sales = page.getByRole("region", { name: "Sales over time" });
+  await expect(total).toHaveText("₹20,788"); // 24,530 on the bills, with GST
+  await expect(page.getByText(/The bills came to ₹24,530/)).toBeVisible();
+  await sales.getByRole("button", { name: "Quantity" }).click();
+  await expect(total).toHaveText("320 sq ft");
+  await sales.getByRole("button", { name: "pieces" }).click();
+  await expect(total).toHaveText("14 pieces");
+
+  await sales.getByRole("combobox", { name: "Only some items" }).fill("mr ply");
+  await matches(page).first().click();
+  await expect(total).toHaveText("128 sq ft");
+  await sales.getByRole("link", { name: "year" }).click();
+  await expect(page).toHaveURL(/by=year/);
+  await expect(total).toHaveText("128 sq ft"); // still quantity, still the one item
+  await sales.getByText("The same as a list").click();
+  await expect(sales.getByRole("cell", { name: "128", exact: true })).toBeVisible();
+  await sales.getByRole("button", { name: "All items" }).click();
+  await expect(sales.getByRole("group", { name: "Items shown" })).toHaveCount(0);
+
+  // The others come when they are scrolled to
+  await expect(page.getByRole("region", { name: "Top parties" }).getByRole("link", { name: /Imran Furniture Works/ })).toContainText("₹10,344");
+  const owes = page.getByRole("region", { name: "Who owes, and for how long" });
+  await owes.scrollIntoViewIfNeeded();
+  await owes.getByText("61 to 90 days").click();
+  await expect(owes.getByRole("link", { name: /Ramesh Contractor/ })).toContainText("₹13,577");
+
+  await page.getByRole("button", { name: "Change dates" }).click();
+  await page.getByRole("dialog").getByLabel("From").fill("2020-01-01");
+  await page.getByRole("dialog").getByLabel("To").fill("2020-02-01");
+  await page.getByRole("button", { name: "Show these dates" }).click();
+  await expect(page.getByTestId("range")).toHaveText("1 Jan 2020 to 1 Feb 2020");
+  await expect(sales.getByText("Nothing was sold in these dates")).toBeVisible();
+  await page.getByRole("navigation", { name: "Reports or today" }).getByRole("link", { name: "Today" }).click();
+  await expect(page.getByTestId("drawer")).toBeVisible();
+
+  // One report fails: it says so, and the rest stay
+  const other = await another(browser, 36);
+  await other.route("**/api/reports/parties*", (r) => r.abort());
+  await other.reload();
+  const parties = other.getByRole("region", { name: "Top parties" });
+  await parties.scrollIntoViewIfNeeded();
+  await expect(parties.getByRole("alert")).toContainText("could not be loaded");
+  await other.unroute("**/api/reports/parties*");
+  await parties.getByRole("button", { name: "Try again" }).click();
+  await expect(parties.getByRole("link", { name: /Imran/ })).toBeVisible();
+  await other.context().close();
+  await worker(page);
+  await expect(page).toHaveURL(/\/sales$/);
+  expect((await page.request.get("/api/reports/owes", { headers: { "x-shop": (await page.locator("[data-shop]").getAttribute("data-shop"))! } })).status()).toBe(403);
 });

@@ -7,12 +7,12 @@ import { Avatar, Icon, Mark, type IconName } from "./icons";
 type Place = { href: string; label: string; icon: IconName; owns: string[]; owner?: true; more?: { href: string; label: string; owner?: true }[] };
 /** `more` are the other pages of a place. A laptop shows them under the open place. */
 const PLACES: Place[] = [
-  { href: "/", label: "Sales", icon: "bill", owns: ["/bills", "/returns"], more: [{ href: "/bills/new", label: "New bill" }, { href: "/returns", label: "Sale returns" }] },
+  { href: "/sales", label: "Sales", icon: "bill", owns: ["/bills", "/returns"], more: [{ href: "/bills/new", label: "New bill" }, { href: "/returns", label: "Sale returns" }] },
   { href: "/purchases", label: "Purchase", icon: "truck", owns: ["/purchase-returns"], more: [{ href: "/purchases/new", label: "New purchase" }, { href: "/purchase-returns", label: "Purchase returns", owner: true }] },
   { href: "/customers", label: "Parties", icon: "customers", owns: ["/suppliers"] },
   { href: "/payments", label: "Payments", icon: "payments", owns: [] },
   { href: "/stock", label: "Stock", icon: "stock", owns: [] },
-  { href: "/today", label: "Today", icon: "today", owns: ["/changes", "/gst", "/ok"], owner: true, more: [{ href: "/gst", label: "GST file" }, { href: "/changes", label: "Who changed what" }] },
+  { href: "/reports", label: "Reports", icon: "today", owns: ["/today", "/changes", "/gst", "/ok"], owner: true, more: [{ href: "/today", label: "Today" }, { href: "/gst", label: "GST file" }, { href: "/changes", label: "Who changed what" }] },
 ];
 
 /** Bottom menu on a phone, side menu on a laptop. The number shows requests for the owner or answers for a worker. */
@@ -41,7 +41,7 @@ export function Nav({ shopId, shop, user, owner, payOut, admin, waiting }: { sho
     return () => (clearInterval(t), document.removeEventListener("visibilitychange", ask));
   }, [router, waiting, shopId]);
 
-  const under = (h: string) => path === h || (h !== "/" && path.startsWith(h + "/"));
+  const under = (h: string) => path === h || path.startsWith(h + "/");
   const who = admin ? "Super admin" : user;
   return (
     <header data-shop={shopId} data-owner={owner || undefined} data-pay-out={payOut || undefined} className="relative z-20 md:sticky md:top-0 md:flex md:h-dvh md:w-[228px] md:shrink-0 md:flex-col md:gap-1 md:overflow-y-auto md:bg-pine md:px-3 md:py-4 md:text-white">
@@ -52,7 +52,7 @@ export function Nav({ shopId, shop, user, owner, payOut, admin, waiting }: { sho
       </div>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 flex h-[var(--menu)] border-t border-line bg-white px-1 pt-1.5 pb-[env(safe-area-inset-bottom)] md:static md:h-auto md:flex-col md:gap-[3px] md:border-0 md:bg-transparent md:p-0">
         {PLACES.filter((p) => !p.owner || owner).map((p) => {
-          const on = [p.href, ...p.owns].some(under), count = n > 0 && p.label === (owner ? "Today" : "Sales"), sub = on ? p.more?.find((m) => under(m.href)) : undefined;
+          const on = [p.href, ...p.owns].some(under), count = n > 0 && p.label === (owner ? "Reports" : "Sales"), sub = on ? p.more?.find((m) => under(m.href)) : undefined;
           return (
             <div key={p.href} className="min-w-0 max-md:flex-1">
               <Link href={p.href} aria-current={on && !sub ? "page" : on ? "true" : undefined}

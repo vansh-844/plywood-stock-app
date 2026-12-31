@@ -5,7 +5,7 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 ## Rules for a screen
 
 - One main button, black, at the bottom. On a phone it stays above the menu (`.bar`). When money goes out it is orange.
-- Six places only: Sales, Purchase, Parties, Payments, Stock, Today. Today is for the owner. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
+- Six places only: Sales, Purchase, Parties, Payments, Stock, Reports. Reports is for the owner, who lands on it. Today is a tab on it, and requests that wait for an OK are on top of both. Workers land on Sales. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
 - Sales and Purchase show today's list first. Making a new one is a page of its own, without the list.
 - New bill asks Retail or Wholesale, then is one page in the order people work: party, items, driver, extras. It must work without a mouse on the laptop (party, Enter, item, Enter, count, Enter, Enter on an empty item box goes to the driver, then to Save) and with one thumb on a phone.
 - Leaving New bill clears all of it, retail or wholesale too. With items on it, it asks first: stay, hold it for later, or leave and clear (`useLeave`). A held bill that was not changed does not ask.
@@ -16,6 +16,7 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 - While data is on the way, show the page itself: titles, labels and buttons with their real words, and grey shapes only where data will be, in the same places and sizes so nothing jumps. No spinners, no "Loading". Buttons that need the data look switched off. What a worker may not see has no shape either (`owner-only`, `pay-out-only`). When a list changes, the old rows stay, paler, until the new ones are here.
 - Long lists come in parts while scrolling. The back button returns to the same place in them.
 - Buttons and rows are at least 44 px high. Body text is 16 px, and nothing is smaller than 13 px.
+- Charts are bars (`Bars`), one scale, green, with orange for money out. The figures of a bar show above the chart when it is pointed at or touched, and the same figures are in a list under it. Amounts in reports are whole rupees.
 - Orange is for warnings and money going out. Never use colour alone, always a word too.
 - Check at 390 px and 1280 px wide.
 
@@ -46,6 +47,7 @@ The fonts are Figtree for English and Anek Devanagari for names typed in Hindi, 
 | `Bones` and the other parts of `skeleton.tsx` | The grey shapes of a page before its data. They wait 0.12 s, so a quick page does not flash |
 | `UpTitle` | A title whose way back is the page above, for skeletons that do not know the id |
 | `LazyRows`, `Below`, `useKept` | Rows drawn as they are scrolled to, and the same place after the back button |
+| `Bars` | Bars for each day, month or year, one or two side by side |
 | `Front` | Where people sign in |
 | `call`, `useCall` | Saving, with the busy state and the error |
 | `useStored` | Typing that survives a closed tab. Used by Payments, not by New bill |

@@ -27,7 +27,7 @@ A worker needs the owner's OK when:
 - the credit on this bill is above the worker's own limit,
 - the stock is not enough.
 
-The owner types a PIN there, or answers on Today. An OK covers that bill only. If items, prices or the customer change afterwards, it is asked again. An owner sees the same warnings and can save anyway. Stock can go below zero this way, on purpose: the count was wrong, and the sale is real.
+The owner types a PIN there, or answers on Reports or Today. An OK covers that bill only. If items, prices or the customer change afterwards, it is asked again. An owner sees the same warnings and can save anyway. Stock can go below zero this way, on purpose: the count was wrong, and the sale is real.
 
 ## The credit limit
 
@@ -36,7 +36,7 @@ Set by the owner for each party. New ones start with the shop's usual limit. A b
 Only the owner can let it through, for that one bill:
 
 - the owner's PIN on the spot, or "Allow and save" when the owner makes the bill,
-- "Request override": the bill is held, and the worker sends the owner a WhatsApp message with a link (`/ok/<id>`). The link gives no right by itself. The owner has to be signed in, or signs in first, and then allows or denies. The same request is on Today.
+- "Request override": the bill is held, and the worker sends the owner a WhatsApp message with a link (`/ok/<id>`). The link gives no right by itself. The owner has to be signed in, or signs in first, and then allows or denies. The same request is on Reports and Today.
 
 The message goes to "Phone for override requests" under Shop details, or else to the shop's phone. The worker taps to send it. Nothing is sent by itself, which would need a paid message service.
 
@@ -106,6 +106,19 @@ Should be there = what was left at the last closing + cash in − cash out since
 ## GST file (`src/server/gst.ts`)
 
 An Excel file in the groups of GSTR-1: registered buyers, large sales to unregistered buyers in other states (above ₹1 lakh, since August 2024), other sales, returns, HSN split into B2B and B2C (since May 2025), and documents issued with the cancelled count. It is for the accountant, not for direct upload. Only for a regular GST registration, not composition.
+
+## Reports (`src/server/reports.ts`, `src/lib/report.ts`)
+
+For the owner only. The dates start at one year up to today. They and Retail or Wholesale apply to sales, profit, top items and top parties. Money follows the dates only. What is owed and the stock lists are always as of today.
+
+- **Sales** are goods before GST, less returns, without freight, other charges and rounding. A return is taken off on the day of the return. Cancelled bills never count. What the bills came to in all is written under the figures, to compare with the Sales page.
+- **Quantity** is never added up across units. Sheets are shown as a count and in square feet.
+- **Year** is April to March. By day is offered for at most 800 days.
+- **Change** compares with the same number of days just before. In a list of days, months or years only whole ones are compared, each with the one before. With nothing before, no percentage is shown.
+- **Profit** is the price less the purchase rate kept on the bill's line when it was saved, before other costs. Lines without a rate, or with 0, are left out, and the page says how much of the sales it covers.
+- **Who owes** counts from the date of each bill, the oldest cleared first, as under Parties.
+- **Will run out** divides the stock by how fast it sold lately and needs 30 days of bills. **Not sold for 90 days** needs 90 days of bills. A break of more than 14 days in the bills starts the count again, so that old bills brought in from other software do not make everything look unsold.
+- **Dues brought in as one bill** (`bills.opening_dues`, such as the old door totals) count in what is owed but not in sales, and the page says so.
 
 ## Known limits
 

@@ -11,13 +11,13 @@ import { Answer, Empty, H2, SaleTag, Words } from "@/ui/bits";
 import { Avatar, Icon } from "@/ui/icons";
 import { Chips, DayHead, Finder, pageLink, Pages, readListing, type Listing } from "@/ui/listing";
 import { Bones, FiguresBones, RowBones } from "@/ui/skeleton";
-import { SalesHead } from "./heads";
+import { SalesHead } from "../heads";
 
 export const metadata: Metadata = { title: "Sales" };
 const TYPES = [["", "All"], ["retail", "Retail"], ["wholesale", "Wholesale"]] as const;
 
 /** Today's sales, or another day's. A new sale has a page of its own, without this list. */
-export default async function Page({ searchParams }: PageProps<"/">) {
+export default async function Page({ searchParams }: PageProps<"/sales">) {
   const p = await searchParams, type: SaleType | null = p.type === "retail" || p.type === "wholesale" ? p.type : null;
   const now = today(), f = readListing(p, now), keep = { q: f.q, day: f.day === now ? "" : f.day, type: type ?? "" };
   const held = await read(heldBills);
@@ -32,9 +32,9 @@ export default async function Page({ searchParams }: PageProps<"/">) {
           </div>
         </section>
       )}
-      <Finder path="/" label="Bill number, name or phone" q={f.q} day={f.day} today={now} keep={{ type: type ?? "" }} />
-      <Chips label="Kind of sale" items={TYPES.map(([t, text]) => ({ href: pageLink("/", { ...keep, type: t }), text, on: (type ?? "") === t }))} />
-      <Suspense key={pageLink("/", { ...keep, page: String(f.page) })} fallback={<section><DayHead path="/" {...f} today={now} keep={{ type: type ?? "" }}><FiguresBones /></DayHead><Bones now><RowBones label /></Bones></section>}>
+      <Finder path="/sales" label="Bill number, name or phone" q={f.q} day={f.day} today={now} keep={{ type: type ?? "" }} />
+      <Chips label="Kind of sale" items={TYPES.map(([t, text]) => ({ href: pageLink("/sales", { ...keep, type: t }), text, on: (type ?? "") === t }))} />
+      <Suspense key={pageLink("/sales", { ...keep, page: String(f.page) })} fallback={<section><DayHead path="/sales" {...f} today={now} keep={{ type: type ?? "" }}><FiguresBones /></DayHead><Bones now><RowBones label /></Bones></section>}>
         <Sales f={f} type={type} keep={keep} />
       </Suspense>
     </>
@@ -47,7 +47,7 @@ async function Sales({ f, type, keep }: { f: Listing; type: SaleType | null; kee
   return (
     <>
       <section aria-label="Sales">
-        <DayHead path="/" {...f} today={today} keep={{ type: type ?? "" }}>
+        <DayHead path="/sales" {...f} today={today} keep={{ type: type ?? "" }}>
           {sum && <p className="hint mt-0.5 text-[15px]" data-testid="sales">{count(sum.bills, `${kind}bill`)}{owner && sum.bills > 0 && `, ${inr(sum.total)}${sum.credit ? `, ${inr(sum.credit)} of it on credit` : ""}`}</p>}
         </DayHead>
         {rows.length ? (
@@ -65,7 +65,7 @@ async function Sales({ f, type, keep }: { f: Listing; type: SaleType | null; kee
           </div>
         ) : <Empty icon={q ? "search" : "bill"}>{q ? "No bill matches" : `No ${kind}sales on this day`}</Empty>}
       </section>
-      <Pages path="/" page={page} more={more} keep={keep} />
+      <Pages path="/sales" page={page} more={more} keep={keep} />
     </>
   );
 }

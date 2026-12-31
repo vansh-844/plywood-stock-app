@@ -34,7 +34,7 @@ test("a sale on a phone: a cut size, a new customer and part credit", async ({ p
 
 test("a return on a phone, then more cash than the bill gives change", async ({ page }) => {
   await owner(page, 22);
-  await page.goto("/?q=sunita");
+  await page.goto("/sales?q=sunita");
   await page.getByRole("link", { name: /Sunita/ }).tap();
   await page.getByRole("link", { name: "Return items" }).tap();
   await page.getByRole("button", { name: "One more Laminate 1 mm walnut" }).tap();
@@ -125,10 +125,14 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   await owner(page, 23);
   const first = async (list: string, base: string) => {
     await page.goto(list);
-    const links = await page.locator("main a").evaluateAll((a) => a.map((x) => x.getAttribute("href") ?? ""));
-    return links.find((h) => new RegExp(`^${base}/[0-9a-f-]{36}$`).test(h))!;
+    let link: string | undefined; // the rows can come a moment after the page
+    await expect(async () => {
+      const links = await page.locator("main a").evaluateAll((a) => a.map((x) => x.getAttribute("href") ?? ""));
+      expect(link = links.find((h) => new RegExp(`^${base}/[0-9a-f-]{36}$`).test(h)), list).toBeTruthy();
+    }).toPass({ timeout: 7_000 });
+    return link!;
   };
-  const customer = await first("/customers", "/customers"), item = await first("/stock", "/stock"), bill = await first("/?q=sunita", "/bills"), purchase = await first("/purchases", "/purchases"), supplier = await first("/customers?show=suppliers", "/suppliers");
+  const customer = await first("/customers", "/customers"), item = await first("/stock", "/stock"), bill = await first("/sales?q=sunita", "/bills"), purchase = await first("/purchases", "/purchases"), supplier = await first("/customers?show=suppliers", "/suppliers");
   // One return of each kind, to have their pages too
   await page.goto(`${bill}/return`);
   await page.getByRole("button", { name: /^One more/ }).first().tap();
@@ -139,7 +143,7 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   await page.getByRole("button", { name: /^Save return/ }).tap();
   await expect(page.getByRole("heading", { name: /is saved/ })).toBeVisible();
   const saleReturn = await first("/returns", "/returns"), purchaseReturn = await first("/purchase-returns", "/purchase-returns");
-  for (const path of ["/", "/?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", "/payments?direct=1", `/payments?direct=1&customer=${customer.split("/").pop()}&supplier=${supplier.split("/").pop()}`, supplier, "/stock", "/stock/new", item, `${item}/edit`,
+  for (const path of ["/reports", "/reports?by=day&from=2020-01-01&to=2020-02-01", "/sales", "/sales?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", "/payments?direct=1", `/payments?direct=1&customer=${customer.split("/").pop()}&supplier=${supplier.split("/").pop()}`, supplier, "/stock", "/stock/new", item, `${item}/edit`,
     "/purchases", "/purchases/new", purchase, `${purchase}/return`, "/purchase-returns", purchaseReturn,
     "/today", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
 
@@ -151,6 +155,6 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   await page.goto(shop);
   await page.getByRole("button", { name: "Work in this shop" }).tap();
   await expect(page.getByRole("link", { name: "All shops", exact: true })).toBeVisible();
-  for (const path of ["/", "/today", "/settings"]) await check(page, path);
+  for (const path of ["/reports", "/today", "/settings"]) await check(page, path);
   expect(faults).toEqual([]);
 });

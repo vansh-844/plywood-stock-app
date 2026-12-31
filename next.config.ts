@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
   headers: async () => [{ source: "/:path*", headers: security }],
   // Addresses from before Sales and Purchase had pages of their own. Not permanent, so browsers do not remember them
   redirects: async () => [
-    { source: "/bills", destination: "/", permanent: false },
+    { source: "/bills", destination: "/sales", permanent: false },
     { source: "/stock/goods-in", destination: "/purchases", permanent: false },
     { source: "/stock/goods-in/:rest*", destination: "/purchases/:rest*", permanent: false },
   ],

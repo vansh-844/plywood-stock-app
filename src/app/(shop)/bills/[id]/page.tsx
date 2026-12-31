@@ -32,7 +32,7 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
   const atSale = b.payments.filter((p) => p.atSale), later = b.payments.filter((p) => !p.atSale && !p.creditNoteId);
   return (
     <>
-      <Head title={`Bill ${b.number}`} sub={`${fullDay(b.day)}, by ${b.by}`} back="/">
+      <Head title={`Bill ${b.number}`} sub={`${fullDay(b.day)}, by ${b.by}`} back="/sales">
         <Print url={url}>Print with rate</Print><Print url={`${url}?rate=no`}>Print without rate</Print><Send url={url} name={`Bill ${b.number}`} phone={b.customerPhone || b.phone} text={`${s.name}: bill ${b.number}, ${inr(b.total)}`} />
       </Head>
       {!ok && <Note>Cancelled by {b.cancelledBy} on {showTime(b.cancelledAt!)}. {b.cancelReason}</Note>}

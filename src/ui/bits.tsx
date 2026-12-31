@@ -81,7 +81,7 @@ export const SaleTag = ({ type }: { type: "retail" | "wholesale" | null }) => ty
 export function Tile({ label, value, note, href }: { label: string; value: string; note?: ReactNode; href?: string }) {
   const inside = (<>
     <span className="flex items-center justify-between gap-2 text-[15px] font-medium text-muted">{label}{href && <Icon name="next" size={18} weight={2.2} />}</span>
-    <span className="mt-1 block text-[26px] leading-tight font-bold tracking-tight tabular-nums">{value}</span>
+    <span className={`mt-1 block font-bold tracking-tight tabular-nums ${value.length > 11 ? "text-[19px] leading-8 md:text-[26px]" : "text-[26px] leading-tight"}`}>{value}</span>
     {note && <span className="hint mt-0.5 block">{note}</span>}
   </>);
   return href ? <Link href={href} className="panel block hover:bg-soft2">{inside}</Link> : <div className="panel">{inside}</div>;

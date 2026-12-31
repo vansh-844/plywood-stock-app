@@ -78,7 +78,7 @@ test("the super admin works in a shop like its owner, and the owner sees who did
   await page.getByRole("button", { name: /Save/ }).click();
   await expect(page.getByRole("heading", { name: "Kiran Works", level: 1 })).toBeVisible();
   await openCustomer(page, "Kiran Works");
-  for (const path of ["/today", "/gst", "/settings/people", "/settings/import"]) {
+  for (const path of ["/reports", "/today", "/gst", "/settings/people", "/settings/import"]) {
     expect((await page.goto(path))!.status(), path).toBe(200);
     await expect(page, path).toHaveURL(new RegExp(`${path}$`));
   }

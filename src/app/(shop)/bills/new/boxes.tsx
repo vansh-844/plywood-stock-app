@@ -142,7 +142,7 @@ export function DoneView({ done, shop, onNew }: { done: Done; shop: Shop; onNew:
       <Print url={`${url}?rate=no`} className="btn btn-big w-full">Print without rate</Print>
       <div className="flex gap-2.5">
         <button type="button" className="btn btn-main min-h-[60px] flex-[2]" onClick={onNew} autoFocus>New bill</button>
-        <Link className="btn btn-big min-h-[60px] flex-1" href="/">Close</Link>
+        <Link className="btn btn-big min-h-[60px] flex-1" href="/sales">Close</Link>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-6">
         <Link className="link" href={`/bills/${bill.id}`}>Open this bill</Link>
