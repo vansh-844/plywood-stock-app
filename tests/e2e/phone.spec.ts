@@ -145,7 +145,7 @@ test("every page fits the phone and is accessible", async ({ page }) => {
   const saleReturn = await first("/returns", "/returns"), purchaseReturn = await first("/purchase-returns", "/purchase-returns");
   for (const path of ["/reports", "/reports?by=day&from=2020-01-01&to=2020-02-01", "/sales", "/sales?type=wholesale&day=2020-01-01", "/bills/new", bill, `${bill}/return`, "/returns", saleReturn, "/customers", "/customers?show=due", "/customers?show=suppliers", "/customers/new", customer, `${customer}/edit`, "/payments", "/payments?out=1", "/payments?direct=1", `/payments?direct=1&customer=${customer.split("/").pop()}&supplier=${supplier.split("/").pop()}`, supplier, "/stock", "/stock/new", item, `${item}/edit`,
     "/purchases", "/purchases/new", purchase, `${purchase}/return`, "/purchase-returns", purchaseReturn,
-    "/today", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
+    "/today", "/today/close", "/changes", "/gst", "/settings", "/settings/shop", "/settings/people", "/settings/me", "/settings/import"]) await check(page, path);
 
   await page.context().clearCookies();
   await check(page, "/admin/sign-in");

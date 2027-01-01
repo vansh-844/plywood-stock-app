@@ -37,11 +37,13 @@ export type Draft = {
   lines: DraftLine[]; gst: DraftGst; freight: string; other: { amount: string; what: string }; delivery: DraftDelivery;
   /** Empty: nothing now, all on credit. An empty amount means "the rest" */
   pay: DraftPay[];
+  /** They paid one of our suppliers directly. An empty amount means all of the bill */
+  supplier: { id: string | null; text: string; amount: string; note: string } | null;
   note: string; copiedFrom: string | null; heldId: string | null; approvalId: string | null;
 };
 
 export const emptyDraft = (requestId: string): Draft => ({
-  requestId, saleType: null, date: "", customerId: null, walkIn: false, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, freight: "", other: { amount: "", what: "" }, delivery: noDelivery, pay: [],
+  requestId, saleType: null, date: "", customerId: null, walkIn: false, buyer: { name: "", phone: "", address: "" }, atShop: false, lines: [], gst: { mode: "item", text: "" }, freight: "", other: { amount: "", what: "" }, delivery: noDelivery, pay: [], supplier: null,
   note: "", copiedFrom: null, heldId: null, approvalId: null,
 });
 /** How they pay. Credit unless something else is chosen, and cash for a walk-in. */
@@ -87,7 +89,9 @@ export type WorkedLine = {
 export type Worked = {
   lines: WorkedLine[]; ready: boolean; bill: BillResult | null; gst: Gst | null; gstProblem: string; freight: number; other: number; chargeProblem: string;
   /** What each way in `payOf` comes to, and the same without the empty ones */
-  typedPays: number[]; pays: { method: Method; amount: number; note: string }[]; payProblem: string; paid: number; credit: number; change: number;
+  typedPays: number[]; pays: { method: Method; amount: number; note: string }[]; payProblem: string;
+  /** The part that went straight to a supplier */
+  toSupplier: number; paid: number; credit: number; change: number;
 };
 
 function workLine(line: DraftLine, item: DraftItem | null): WorkedLine {
@@ -140,24 +144,28 @@ export function workOut(d: Draft, items: Map<string, DraftItem>, interState: boo
   const total = bill?.total ?? 0;
 
   let payProblem = "";
+  const direct = d.supplier && (d.supplier.amount.trim() ? parseRupees(d.supplier.amount) : total), toSupplier = direct ?? 0;
   const pay = payOf(d), typed = pay.map((p) => {
     if (!p.amount.trim()) return null;
     const v = parseRupees(p.amount);
     if (v === null) payProblem = "Check the amount";
     return v ?? 0;
   });
-  let rest = Math.max(0, total - typed.reduce((a: number, v) => a + (v ?? 0), 0));
+  let rest = Math.max(0, total - toSupplier - typed.reduce((a: number, v) => a + (v ?? 0), 0));
   const all = pay.map((p, i) => {
     let amount = typed[i];
     if (amount === null) [amount, rest] = [rest, 0];
     return { method: p.method, amount, note: p.note };
   });
-  const got = all.reduce((a, p) => a + p.amount, 0), change = Math.max(0, got - total);
+  const got = toSupplier + all.reduce((a, p) => a + p.amount, 0), change = Math.max(0, got - Math.max(total, toSupplier)); // only cash is given back
+  if (d.supplier && !d.supplier.id) payProblem = "Choose the supplier from the list";
+  else if (d.supplier && (direct === null || (!direct && total))) payProblem = "Enter the amount the supplier got";
+  else if (toSupplier > total) payProblem = "This is more than the bill";
   if (!payProblem && change > all.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0)) payProblem = "This is more than the bill";
   const credit = Math.max(0, total - got);
   if (!payProblem && d.walkIn && credit) payProblem = `A walk-in pays in full. Take ${inr(credit)} more, or choose a saved customer`;
   return {
-    lines, ready: linesOk && !gstProblem && !chargeProblem, bill, gst, gstProblem, freight: freight ?? 0, other: other ?? 0, chargeProblem, typedPays: all.map((p) => p.amount), pays: all.filter((p) => p.amount > 0), payProblem,
+    lines, ready: linesOk && !gstProblem && !chargeProblem, bill, gst, gstProblem, freight: freight ?? 0, other: other ?? 0, chargeProblem, typedPays: all.map((p) => p.amount), pays: all.filter((p) => p.amount > 0), payProblem, toSupplier,
     paid: got - change, credit, change,
   };
 }
@@ -170,5 +178,5 @@ export const toBill = (d: Draft, w: Worked, placeState: string | null) => ({
     length: l.math!.unit === "sqft" && l.line.cut ? l.math!.length : null, width: l.math!.unit === "sqft" && l.line.cut ? l.math!.width : null,
     qty: l.qty, rate: l.rate,
   })),
-  gst: w.gst!, freight: w.freight, other: { amount: w.other, what: w.other ? d.other.what : "" }, delivery: { date: d.delivery.date || null, at: d.delivery.at, driverId: d.delivery.driverId, vehicle: d.delivery.vehicle }, payments: w.pays, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
+  gst: w.gst!, freight: w.freight, other: { amount: w.other, what: w.other ? d.other.what : "" }, delivery: { date: d.delivery.date || null, at: d.delivery.at, driverId: d.delivery.driverId, vehicle: d.delivery.vehicle }, payments: w.pays, supplierPaid: d.supplier?.id && w.toSupplier ? { supplierId: d.supplier.id, amount: w.toSupplier, note: d.supplier.note } : null, note: d.note, copiedFrom: d.copiedFrom, heldId: d.heldId, approvalId: d.approvalId,
 });

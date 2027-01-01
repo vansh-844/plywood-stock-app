@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { addDays, fyOf, today } from "@/lib/dates";
-import { asAdmin, booksAreRight, openShop, sell, uuid, type Shop } from "./shop";
+import { asAdmin, booksAreRight, openShop, sell, tick, uuid, type Shop } from "./shop";
 
 let s: Shop;
 beforeAll(async () => void (s = await openShop()));
@@ -59,8 +59,9 @@ describe("payments", () => {
     await t.worker("cancelBill", { id: wrong.id, reason: "Mistake", money: "undo" }); // back out
     await t.owner("savePayments", { requestId: uuid(), direction: "in", lines: [pay(t.ramesh, 20000)] }); // +200
     await t.owner("savePayments", { requestId: uuid(), direction: "out", lines: [pay(t.ramesh, 5000)] }); // -50
-    const day = { day: today(), openingCash: 500000, counted: 560000, leftInDrawer: 500000 };
+    const day = { day: today(), openingCash: 500000, counted: 560000 };
     await expect(t.worker("closeDay", day)).rejects.toThrow(/Only the owner/);
+    await tick(t, today());
     expect(await t.owner("closeDay", day)).toEqual({ expected: 568100, difference: -8100 });
     await expect(t.owner("closeDay", day)).rejects.toThrow(/already closed/);
   });

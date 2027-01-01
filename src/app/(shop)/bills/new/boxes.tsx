@@ -5,16 +5,16 @@ import { payOf, type Draft, type DraftPay, type Worked } from "@/lib/draft";
 import { METHOD_NAME, METHODS, type Method } from "@/lib/labels";
 import { inr, parseRupees, rupees, toInput } from "@/lib/money";
 import type { SavedBill } from "@/server/actions/bills";
-import type { Customer, Held, Shop } from "@/server/queries";
-import { Answer, Field, Finish, Problem, Words } from "@/ui/bits";
+import type { Customer, Held, Shop, Supplier } from "@/server/queries";
+import { Answer, Field, Finish, Note, Problem, Words } from "@/ui/bits";
 import { call, newId, useCall, wide } from "@/ui/call";
 import { Dialog } from "@/ui/dialog";
 import { methodKey, Methods, Rupees } from "@/ui/fields";
 import { Print, Send } from "@/ui/files";
 import { Avatar, Icon } from "@/ui/icons";
-import { owesText } from "@/ui/people";
+import { owesText, PersonPicker } from "@/ui/people";
 
-export type Done = { kind: "saved"; bill: SavedBill; expected: number; phone: string } | { kind: "asked"; id: string; headline: string };
+export type Done = { kind: "saved"; bill: SavedBill; expected: number; phone: string; to: { name: string; amount: number } | null } | { kind: "asked"; id: string; headline: string };
 
 export function HeldList({ held, busy, onOpen, onRemove }: { held: Held[]; busy: boolean; onOpen: (h: Held) => void; onRemove: (h: Held) => void }) {
   return (
@@ -39,7 +39,8 @@ const GiveBack = ({ amount }: { amount: number }) => (
 
 /** The quiet line next to Save: how they pay, and what it does to their account. */
 export function payWords(d: Draft, w: Worked, customer: Customer | null): { title: string; sub: string } {
-  const ways = payOf(d).map((p, i) => `${METHOD_NAME[p.method]} ${inr(w.typedPays[i])}`).join(", ");
+  const ways = [...(d.supplier ? [`Paid to ${d.supplier.id ? d.supplier.text : "supplier"}${w.toSupplier && w.bill && w.toSupplier < w.bill.total ? ` ${inr(w.toSupplier)}` : ""}`] : []),
+    ...payOf(d).map((p, i) => (d.supplier && !w.typedPays[i] ? "" : `${METHOD_NAME[p.method]} ${inr(w.typedPays[i])}`))].filter(Boolean).join(", ");
   return {
     title: !ways ? "On credit" : w.credit && !d.walkIn ? `${ways}, rest on credit` : ways,
     sub: w.change ? `Give back ${inr(w.change)}` : w.payProblem || (customer && w.bill && w.credit ? `Will owe ${inr(customer.balance + w.credit)} after this bill` : ways ? "Pays in full" : "Usual for every bill"),
@@ -47,7 +48,9 @@ export function payWords(d: Draft, w: Worked, customer: Customer | null): { titl
 }
 
 /** Credit is chosen already. Only opened when they pay something now. */
-export function PayBox({ d, w, customer, onChange, onClose }: { d: Draft; w: Worked; customer: Customer | null; onChange: (pay: DraftPay[]) => void; onClose: () => void }) {
+export function PayBox({ d, w, customer, suppliers, onChange: set, onClose }: { d: Draft; w: Worked; customer: Customer | null; suppliers: Supplier[]; onChange: (more: Partial<Draft>) => void; onClose: () => void }) {
+  const onChange = (next: DraftPay[]) => set({ pay: next, supplier: null }), sup = d.supplier, total = w.bill?.total ?? 0, rest = total - w.toSupplier;
+  const change = (more: Partial<NonNullable<Draft["supplier"]>>) => set({ supplier: { ...sup!, ...more } });
   const pay = payOf(d), one = pay.length === 1 ? pay[0] : null;
   const way = (method: Method) => {
     onChange([{ method, amount: pay[0]?.amount ?? "", note: one?.method === method ? one.note : "" }]);
@@ -56,13 +59,31 @@ export function PayBox({ d, w, customer, onChange, onClose }: { d: Draft; w: Wor
   return (
     <Dialog title="How do they pay?" onClose={onClose}>
       <form className="space-y-3.5" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), onClose())}>
-        {pay.length < 2 && (
+        {(sup || pay.length < 2) && (
           <div className="grid grid-cols-4 gap-2">
-            {!d.walkIn && <button type="button" className="opt col-span-4" aria-pressed={!pay.length} onClick={() => onChange([])}><span>On credit</span><small>Nothing now, all of it on their account</small></button>}
-            {METHODS.map((m) => <button key={m} type="button" className="opt min-h-[52px] items-center px-1" aria-pressed={one?.method === m} onClick={() => way(m)}>{METHOD_NAME[m]}</button>)}
+            {!d.walkIn && <button type="button" className="opt col-span-4" aria-pressed={!sup && !pay.length} onClick={() => onChange([])}><span>On credit</span><small>Nothing now, all of it on their account</small></button>}
+            {METHODS.map((m) => <button key={m} type="button" className="opt min-h-[52px] items-center px-1" aria-pressed={!sup && one?.method === m} onClick={() => way(m)}>{METHOD_NAME[m]}</button>)}
+            <button type="button" className="opt col-span-4" aria-pressed={!!sup} onClick={() => !sup && set({ pay: [], supplier: { id: null, text: "", amount: "", note: "" } })}><span>Paid to supplier</span><small>The customer paid our supplier directly</small></button>
           </div>
         )}
-        {pay.map((p, i) => {
+        {sup && <>
+          <PersonPicker label="Which supplier?" showLabel people={suppliers.map((s) => ({ kind: "supplier" as const, id: s.id, name: s.name, phone: s.phone }))} text={sup.text} placeholder="Supplier name" autoFocus={wide() && !sup.id} invalid={!!sup.text && !sup.id}
+            onText={(text) => change({ text, id: null })} onPick={(p) => change({ id: p.id, text: p.name })} />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="Amount"><Rupees value={sup.amount} bad={w.toSupplier > total} placeholder={rupees(sup.amount.trim() ? 0 : total)} onChange={(e) => change({ amount: e.target.value })} /></Field>
+            <Field label="Note"><input className="field" value={sup.note} maxLength={200} placeholder="Like UPI number" onChange={(e) => change({ note: e.target.value })} /></Field>
+          </div>
+          {rest > 0 && w.toSupplier > 0 && (
+            <div role="group" aria-label="The rest"><span className="label">The rest, {inr(rest)}</span>
+              <div className="flex flex-wrap gap-2">
+                {!d.walkIn && <button type="button" className="chip" aria-pressed={!pay.length} onClick={() => set({ pay: [] })}>On credit</button>}
+                {METHODS.map((m) => <button key={m} type="button" className="chip" aria-pressed={pay[0]?.method === m} onClick={() => set({ pay: [{ method: m, amount: "", note: "" }] })}>{METHOD_NAME[m]}</button>)}
+              </div>
+            </div>
+          )}
+          {!w.payProblem && w.toSupplier > 0 && <Note kind="good" role="status">The shop owes {sup.text} {inr(w.toSupplier)} less. {rest > 0 ? "That part does not go" : "Nothing goes"} in the drawer or the bank.</Note>}
+        </>}
+        {!sup && pay.map((p, i) => {
           const change = (more: Partial<DraftPay>) => onChange(pay.map((x, j) => (j === i ? { ...x, ...more } : x)));
           return (
             <div key={i} className={pay.length > 1 ? "tray space-y-3" : "space-y-3"}>
@@ -78,8 +99,8 @@ export function PayBox({ d, w, customer, onChange, onClose }: { d: Draft; w: Wor
             </div>
           );
         })}
-        {pay.length > 0 && pay.length < 4 && w.credit > 0 && <button type="button" className="link" onClick={() => onChange([...pay, { method: METHODS.find((m) => !pay.some((p) => p.method === m)) ?? "cash", amount: "", note: "" }])}>Add another way</button>}
-        {w.payProblem && <Problem>{w.payProblem}</Problem>}
+        {!sup && pay.length > 0 && pay.length < 4 && w.credit > 0 && <button type="button" className="link" onClick={() => onChange([...pay, { method: METHODS.find((m) => !pay.some((p) => p.method === m)) ?? "cash", amount: "", note: "" }])}>Add another way</button>}
+        {w.payProblem && (!sup || sup.text || sup.amount) && <Problem>{w.payProblem}</Problem>}
         {!d.walkIn && w.credit > 0 && <p className="note">{inr(w.credit)} goes on credit{customer && `. ${customer.name} will owe ${inr(customer.balance + w.credit)}`}</p>}
         {w.change > 0 && <GiveBack amount={w.change} />}
         <button className="btn btn-main w-full">Done</button>
@@ -137,6 +158,7 @@ export function DoneView({ done, shop, onNew }: { done: Done; shop: Shop; onNew:
   return (
     <Finish title={`Bill ${bill.number} is saved`} amount={inr(bill.total)} sub={bill.credit ? `${bill.paid ? `${inr(bill.paid)} paid, ` : ""}${inr(bill.credit)} on credit` : "Fully paid"}>
       {bill.change > 0 && <GiveBack amount={bill.change} />}
+      {done.to && <Note kind="good">{inr(done.to.amount)} was paid to {done.to.name}. The shop owes them that much less.</Note>}
       {bill.total !== done.expected && <Problem>This bill had already been saved for {inr(bill.total)} before your last change. Open it to check. You can cancel it and make a new one.</Problem>}
       <Print url={url} className="btn btn-big w-full">Print with rate</Print>
       <Print url={`${url}?rate=no`} className="btn btn-big w-full">Print without rate</Print>

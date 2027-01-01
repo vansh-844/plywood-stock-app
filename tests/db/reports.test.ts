@@ -5,7 +5,7 @@ import { inBusiness } from "@/server/db";
 import { gstFile, gstReport } from "@/server/gst";
 import { billPdf, creditNotePdf, receiptPdf, statementPdf } from "@/server/pdf";
 import * as q from "@/server/queries";
-import { asAdmin, openShop, reader, sell, uuid, type Shop } from "./shop";
+import { asAdmin, openShop, reader, sell, tick, uuid, type Shop } from "./shop";
 
 let s: Shop, registered: string;
 const read = <T>(work: (c: Ctx) => Promise<T>, worker = false) => inBusiness(s.businessId, async (tx) =>
@@ -66,12 +66,15 @@ describe("what people see", () => {
     const y = addDays(today(), -1);
     const pay = (amount: number, paidOn: string) => t.owner("savePayments", { requestId: uuid(), direction: "in", lines: [{ customerId: t.ramesh, amount, method: "cash", paidOn }] });
     await pay(10000, y);
-    await t.owner("closeDay", { day: addDays(today(), -2), openingCash: 0, counted: 50000, leftInDrawer: 20000 });
+    await tick(t, addDays(today(), -2));
+    await t.owner("closeDay", { day: addDays(today(), -2), openingCash: 0, counted: 20000 });
     await sell(t.owner, { customerId: t.ramesh, lines: [t.hinges(10)], payments: [...cash(20000), { method: "upi", amount: 10000 }] }); // 531
     const late = await pay(3000, y);
     await t.owner("cancelPayment", { id: late.payments[0].id, reason: "Mistake" });
     const d = await go((c) => q.day(c, today()));
-    expect(d).toMatchObject({ sold: 53100, bills: 1, credit: 23100, saleCash: 20000, saleBank: 10000, duesCash: -3000, start: 20000 + 13000, drawer: 50000 });
+    expect(d).toMatchObject({ sold: 53100, bills: 1, credit: 23100, start: 20000 + 13000, drawer: 50000 });
+    expect(d.tabs.cash).toMatchObject({ in: 33000 + 20000, out: 3000 });
+    expect(d.tabs.upi).toMatchObject({ in: 10000, out: 0 });
   });
 
   it("builds an account with a running balance, ages and lists dues", async () => {

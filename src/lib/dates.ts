@@ -37,3 +37,5 @@ export const fullDay = (day: string) =>
 export function showTime(at: string | Date): string {
   return new Date(at).toLocaleString("en-GB", { timeZone: IST, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 }
+/** "11:10 am" */
+export const showClock = (at: string | Date) => new Date(at).toLocaleString("en-GB", { timeZone: IST, hour: "numeric", minute: "2-digit", hour12: true });

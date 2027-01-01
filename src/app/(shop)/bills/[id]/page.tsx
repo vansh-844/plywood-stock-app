@@ -74,6 +74,7 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
             {b.roundOff !== 0 && <><dt className="text-muted">Rounding</dt><dd className="text-muted">{rupees(b.roundOff, true)}</dd></>}
             <dt className="sum">Total</dt><dd className="sum">{inr(b.total)}</dd>
             {atSale.map((p) => <Fragment key={p.id}><dt className="text-muted">{METHOD_NAME[p.method]}{p.note && `, ${p.note}`}</dt><dd className={`text-muted ${p.status === "cancelled" ? "line-through" : ""}`}>{inr(p.amount)}</dd></Fragment>)}
+            {b.direct.map((p) => <Fragment key={p.id}><dt className="text-muted">Paid to {p.supplier}{p.note && `, ${p.note}`}</dt><dd className={`text-muted ${p.status === "cancelled" ? "line-through" : ""}`}>{inr(p.amount)}</dd></Fragment>)}
             {b.credit > 0 && <><dt className="font-bold">On credit</dt><dd className="font-bold!">{inr(b.credit)}</dd></>}
           </dl>
           {ok && b.balanceBefore !== null && (b.balanceBefore !== 0 || b.credit > 0) && (
@@ -101,7 +102,7 @@ export default async function Page({ params }: PageProps<"/bills/[id]">) {
           <div className="grid gap-2.5">
             {ok && left && <Link className="btn btn-big" href={`/bills/${b.id}/return`}><Icon name="ret" />Return items</Link>}
             <Link className="btn btn-big" href={`/bills/new?copy=${b.id}`}><Icon name="plus" />Make a new bill like this</Link>
-            {ok && !b.returns.length && b.day.slice(0, 7) === day.slice(0, 7) && <CancelBill bill={{ id: b.id, number: b.number, total: b.total, paid: atSale.reduce((a, p) => a + p.amount, 0), name: b.customerId ? b.name : null, credit: b.credit }} askPin={needPin} />}
+            {ok && !b.returns.length && b.day.slice(0, 7) === day.slice(0, 7) && <CancelBill bill={{ id: b.id, number: b.number, total: b.total, paid: atSale.reduce((a, p) => a + p.amount, 0), direct: b.direct.filter((p) => p.status === "ok").map((p) => ({ supplier: p.supplier, amount: p.amount })), name: b.customerId ? b.name : null, credit: b.credit }} askPin={needPin} />}
             {ok && b.day.slice(0, 7) !== day.slice(0, 7) && <p className="hint">This bill is from an earlier month, so its tax may already be reported. It cannot be cancelled now. Return the items instead.</p>}
           </div>
         </div>

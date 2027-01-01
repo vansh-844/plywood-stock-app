@@ -2,8 +2,9 @@ import "server-only";
 import { ageDues, dueNow, type Aged, type DueNow, type Entry } from "@/lib/dues";
 import { itemText, type Method } from "@/lib/labels";
 import { find } from "@/lib/search";
-import { cashMoved } from "./actions/money";
 import { isOwner, type Ctx } from "./context";
+import { cashAtHome, dayStart } from "./drawer";
+import { summary } from "./summary";
 
 /**
  * Everything the pages read. Cost is owner-only: a query that returns cost checks isOwner itself,
@@ -43,9 +44,9 @@ export async function stockPart(ctx: Ctx, { q = "", low = false, kind = "", from
 /** What stands above the list of the Stock page. */
 export async function stockFacts(ctx: Ctx) {
   const kinds = await ctx.tx.many<{ kind: string }>("select distinct category as kind from products p where active and category <> '' and exists (select 1 from stock_items s where s.product_id = p.id and s.active) order by 1");
-  const { n } = await ctx.tx.one<{ n: number }>("select count(*) as n from stock_items s join products p on p.id = s.product_id where p.active and s.active and s.qty <= s.low_level");
-  return { kinds: kinds.map((k) => k.kind), low: n };
+  return { kinds: kinds.map((k) => k.kind), low: await lowCount(ctx) };
 }
+export const lowCount = async (ctx: Ctx) => (await ctx.tx.one<{ n: number }>("select count(*) as n from stock_items s join products p on p.id = s.product_id where p.active and s.active and s.qty <= s.low_level")).n;
 
 export type Customer = {
   id: string; name: string; phone: string; address: string; gstin: string | null; stateCode: string | null; balance: number; creditLimit: number;
@@ -131,6 +132,8 @@ export type BillLine = {
   taxable: number; gstBp: number; cgst: number; sgst: number; igst: number; back: number;
 };
 export type BillPayment = { id: string; number: string | null; direction: "in" | "out"; amount: number; method: Method; day: string; note: string; atSale: boolean; status: string; creditNoteId: string | null };
+/** The part the customer paid straight to our supplier */
+export type BillDirect = { id: string; amount: number; note: string; status: string; supplierId: string; supplier: string };
 export type CreditNote = { id: string; number: string; day: string; total: number; settle: string; by: string };
 export async function bill(ctx: Ctx, id: string) {
   const b = await ctx.tx.maybe(
@@ -152,7 +155,9 @@ export async function bill(ctx: Ctx, id: string) {
     `select id, number, direction, amount, method, paid_on as day, note, at_sale as "atSale", status, credit_note_id as "creditNoteId" from payments where bill_id = $1 order by created_at, line_no`, [id]);
   const returns = await ctx.tx.many<CreditNote>(
     `select n.id, n.number, n.note_date as day, n.total, n.settle, u.name as by from credit_notes n join users u on u.id = n.created_by where n.bill_id = $1 order by n.seq`, [id]);
-  return { ...(b as BillHead), lines, payments, returns };
+  const direct = await ctx.tx.many<BillDirect>(
+    `select a.id, a.amount, a.note, a.status, a.supplier_id as "supplierId", s.name as supplier from adjustments a join suppliers s on s.id = a.supplier_id where a.bill_id = $1`, [id]);
+  return { ...(b as BillHead), lines, payments, returns, direct };
 }
 export type BillHead = {
   id: string; number: string; day: string; at: string; customerId: string | null; name: string; phone: string; address: string; gstin: string | null; placeState: string; interState: boolean;
@@ -237,11 +242,11 @@ export const payments = (ctx: Ctx, direction: "in" | "out", day: string | null) 
   `${PAYMENT} where p.direction = $1 and not p.at_sale and ($2::date is null or p.paid_on = $2 or (p.created_at at time zone 'Asia/Kolkata')::date = $2) order by p.created_at desc, p.line_no limit 200`, [direction, day]);
 export const payment = (ctx: Ctx, id: string) => ctx.tx.maybe<PaymentRow & { after: number | null }>(`select x.*, (select balance from customers where id = x."customerId") as after from (${PAYMENT}) x where x.id = $1`, [id]);
 
-export type DirectRow = { id: string; day: string; amount: number; customerId: string; customer: string; supplierId: string; supplier: string; note: string; status: string; cancelReason: string | null; by: string };
+export type DirectRow = { id: string; day: string; amount: number; /** Null: a walk-in */ customerId: string | null; customer: string; supplierId: string; supplier: string; /** Paid with this bill */ bill: string | null; note: string; status: string; cancelReason: string | null; by: string };
 /** Parties who paid a supplier directly, by the day it was paid or typed in. */
 export const directPayments = (ctx: Ctx, day: string) => ctx.tx.many<DirectRow>(
-  `select a.id, a.day, a.amount, a.customer_id as "customerId", c.name as customer, a.supplier_id as "supplierId", s.name as supplier, a.note, a.status, a.cancel_reason as "cancelReason", u.name as by
-     from adjustments a join customers c on c.id = a.customer_id join suppliers s on s.id = a.supplier_id join users u on u.id = a.created_by
+  `select a.id, a.day, a.amount, a.customer_id as "customerId", coalesce(c.name, nullif(b.customer_name, ''), 'Walk-in') as customer, a.supplier_id as "supplierId", s.name as supplier, b.number as bill, a.note, a.status, a.cancel_reason as "cancelReason", u.name as by
+     from adjustments a left join customers c on c.id = a.customer_id left join bills b on b.id = a.bill_id join suppliers s on s.id = a.supplier_id join users u on u.id = a.created_by
     where a.kind = 'direct' and (a.day = $1 or (a.created_at at time zone 'Asia/Kolkata')::date = $1) order by a.created_at desc limit 200`, [day]);
 
 export type LastPrice = { rate: number; day: string };
@@ -264,9 +269,9 @@ export async function supplierPage(ctx: Ctx, id: string) {
     supplier: s, goods: (await purchases(ctx, { supplierId: id })).rows,
     entries: own ? await ctx.tx.many<SupplierEntry>(
       `select e.seq, e.entry_date as day, e.kind, e.amount, (sum(e.amount) over (order by e.entry_date, e.seq))::bigint as after, e.purchase_id as "purchaseId", u.number as purchase,
-         e.purchase_return_id as "returnId", r.number as ret, e.payment_id as "paymentId", p.number as payment, p.method, coalesce(p.note, a.note, '') as note, w.name as by, e.adjustment_id as "adjustmentId", a.status as "adjustmentStatus", c.name as customer
+         e.purchase_return_id as "returnId", r.number as ret, e.payment_id as "paymentId", p.number as payment, p.method, coalesce(p.note, a.note, '') as note, w.name as by, e.adjustment_id as "adjustmentId", a.status as "adjustmentStatus", case when a.kind = 'direct' then coalesce(c.name, nullif(b.customer_name, ''), 'a walk-in') end as customer
          from supplier_entries e join users w on w.id = e.user_id left join purchases u on u.id = e.purchase_id left join purchase_returns r on r.id = e.purchase_return_id left join payments p on p.id = e.payment_id
-         left join adjustments a on a.id = e.adjustment_id left join customers c on c.id = a.customer_id
+         left join adjustments a on a.id = e.adjustment_id left join customers c on c.id = a.customer_id left join bills b on b.id = a.bill_id
         where e.supplier_id = $1 order by e.entry_date desc, e.seq desc limit 300`, [id]) : [],
     payments: await ctx.tx.many<PaymentRow>(`${PAYMENT} where p.supplier_id = $1 order by p.paid_on desc, p.created_at desc limit 200`, [id]),
   };
@@ -343,30 +348,8 @@ export async function day(ctx: Ctx, d: string) {
   const sales = await ctx.tx.one<{ sold: number; bills: number; credit: number; creditors: number }>(
     `select coalesce(sum(total), 0)::bigint as sold, count(*) as bills, coalesce(sum(credit), 0)::bigint as credit, count(distinct customer_id) filter (where credit > 0) as creditors
        from bills where bill_date = $1 and status = 'ok'`, [d]);
-  // A payment counts on its day. If it was cancelled the same day it never happened, later it is taken off on the day of cancelling
-  const money = await ctx.tx.many<{ atSale: boolean; supplier: boolean; direction: string; method: Method; amount: number }>(
-    `select at_sale as "atSale", supplier_id is not null as supplier, direction, method, sum(amount * ((paid_on = $1)::int - coalesce((cancelled_on = $1)::int, 0)))::bigint as amount
-       from payments where paid_on = $1 or cancelled_on = $1 group by 1, 2, 3, 4`, [d]);
-  const sum = (f: (m: (typeof money)[0]) => boolean) => money.filter(f).reduce((a, m) => a + m.amount, 0);
-  const returns = await ctx.tx.one<{ n: number; total: number }>("select count(*) as n, coalesce(sum(total), 0)::bigint as total from credit_notes where note_date = $1", [d]);
-  // Never touched the drawer or the bank
-  const { direct } = await ctx.tx.one<{ direct: number }>("select coalesce(sum(amount), 0)::bigint as direct from adjustments where kind = 'direct' and status = 'ok' and day = $1", [d]);
-  const closing = await ctx.tx.maybe<{ openingCash: number; expected: number; counted: number; left: number; note: string; by: string }>(
-    `select opening_cash as "openingCash", expected, counted, left_in_drawer as left, d.note, u.name as by from day_closings d join users u on u.id = d.closed_by where day = $1`, [d]);
-  const before = await ctx.tx.maybe<{ left: number; day: string }>("select left_in_drawer as left, day from day_closings where day < $1 order by day desc limit 1", [d]);
-  // Cash that moved on days nobody closed is still in the drawer
-  const between = before ? (await ctx.tx.one(
-    `select coalesce(sum(case when direction = 'in' then amount else -amount end * ((paid_on > $1 and paid_on < $2)::int - coalesce((cancelled_on > $1 and cancelled_on < $2)::int, 0))), 0)::bigint as n
-       from payments where method = 'cash' and ((paid_on > $1 and paid_on < $2) or (cancelled_on > $1 and cancelled_on < $2))`, [before.day, d])).n as number : 0;
-  const start = closing?.openingCash ?? (before ? Math.max(0, before.left + between) : 0);
-  const moved = await cashMoved(ctx.tx, d);
-  return {
-    ...sales, returns, direct, closing, start, startKnown: !!before || !!closing, moved, drawer: start + moved,
-    saleCash: sum((m) => m.atSale && m.method === "cash"), saleBank: sum((m) => m.atSale && m.method !== "cash"),
-    supplierIn: sum((m) => m.supplier && m.direction === "in"), supplierCash: sum((m) => m.supplier && m.direction === "in" && m.method === "cash"),
-    duesIn: sum((m) => !m.atSale && !m.supplier && m.direction === "in"), duesCash: sum((m) => !m.atSale && !m.supplier && m.direction === "in" && m.method === "cash"),
-    out: sum((m) => m.direction === "out"), outCash: sum((m) => m.direction === "out" && m.method === "cash"),
-  };
+  const begin = await dayStart(ctx, d);
+  return { ...sales, closing: begin.closing, home: await cashAtHome(ctx, d), ...(await summary(ctx, d, begin)) };
 }
 
 export type LogRow = { seq: number; at: string; by: string; action: string; summary: string; link: string };
@@ -384,4 +367,3 @@ export const devices = (ctx: Ctx) => ctx.tx.many<Device>(
 
 /** Backups are made by hand, at least once a week (docs/DEPLOY.md). */
 export const lastBackup = (ctx: Pick<Ctx, "tx">) => ctx.tx.maybe<{ at: string; late: boolean }>("select at::text as at, at < now() - interval '7 days' as late from system_status where key = 'backup'");
-export const lowStock = async (ctx: Ctx) => (await catalogue(ctx)).flatMap((p) => p.sizes.filter((s) => s.low != null && s.qty <= s.low).map((size) => ({ item: p, size })));

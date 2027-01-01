@@ -7,6 +7,7 @@ import { inr } from "@/lib/money";
 import { read } from "@/server/auth";
 import { isOwner } from "@/server/context";
 import { bills, heldBills, salesOf, type SaleType } from "@/server/queries";
+import { myExpenses } from "@/server/summary";
 import { Answer, Empty, H2, SaleTag, Words } from "@/ui/bits";
 import { Avatar, Icon } from "@/ui/icons";
 import { Chips, DayHead, Finder, pageLink, Pages, readListing, type Listing } from "@/ui/listing";
@@ -20,10 +21,10 @@ const TYPES = [["", "All"], ["retail", "Retail"], ["wholesale", "Wholesale"]] as
 export default async function Page({ searchParams }: PageProps<"/sales">) {
   const p = await searchParams, type: SaleType | null = p.type === "retail" || p.type === "wholesale" ? p.type : null;
   const now = today(), f = readListing(p, now), keep = { q: f.q, day: f.day === now ? "" : f.day, type: type ?? "" };
-  const held = await read(heldBills);
+  const { held, own } = await read(async (ctx) => ({ held: await heldBills(ctx), own: await myExpenses(ctx) }));
   return (
     <>
-      <SalesHead />
+      <SalesHead own={own} />
       {held.length > 0 && !f.q && (
         <section aria-label="Held bills">
           <H2>Held bills</H2>

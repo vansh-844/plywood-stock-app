@@ -6,6 +6,13 @@ export const matches = (page: Page) => page.getByRole("listbox").getByRole("opti
 /** Shop n belongs to one test only. See prepare.ts. */
 export const phoneOf = (n: number) => String(9_000_000_000 + n);
 
+/** Ticks everything on the tab that is open. */
+export async function tickAll(page: Page) {
+  const boxes = page.getByRole("checkbox", { name: /^Checked:/ });
+  await expect(boxes.first()).toBeVisible();
+  for (const box of await boxes.all()) await box.check();
+}
+
 export async function owner(page: Page, shop: number) {
   await page.goto("/sign-in");
   await page.getByRole("button", { name: /Owner: sign in/ }).click();

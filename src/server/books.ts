@@ -32,7 +32,11 @@ const CHECKS: Record<string, string> = {
     `select b.id from bills b join bill_items i on i.bill_id = b.id group by b.id
       having b.taxable <> sum(i.taxable) or b.cgst <> sum(i.cgst) or b.sgst <> sum(i.sgst) or b.igst <> sum(i.igst) or b.gross <> sum(i.gross)`,
   "bill differs from the money taken with it":
-    "select b.id from bills b left join payments p on p.bill_id = b.id and p.at_sale group by b.id having b.paid <> coalesce(sum(p.amount), 0)",
+    `select b.id from bills b where b.paid <> (select coalesce(sum(amount), 0) from payments where bill_id = b.id and at_sale) + (select coalesce(sum(amount), 0) from adjustments where bill_id = b.id)`,
+  "a salary cut more than the advance":
+    "select staff_id as id from cash_entries where status = 'ok' and staff_id is not null group by 1 having sum(case kind when 'advance' then amount else -cut end) < 0",
+  "more cash brought back than was at home":
+    "select business_id as id from cash_entries where status = 'ok' and kind = 'home' group by 1 having sum(case direction when 'out' then amount else -amount end) < 0",
   "more returned than sold":
     "select i.id from bill_items i join credit_note_items r on r.bill_item_id = i.id group by i.id having sum(r.qty) > i.qty",
   "direct payment or balance change differs from a party's account": adjusted("customer"),

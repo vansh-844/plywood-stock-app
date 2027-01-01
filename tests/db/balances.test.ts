@@ -96,14 +96,18 @@ describe("a party paid a supplier directly", () => {
     await s.owner("saveDirect", direct(id, { day: y, amount: 700 }));
     await s.owner("changeBalance", { requestId: uuid(), customerId: id, amount: 4400, day: today(), reason: "Freight" });
     await s.owner("changeBalance", { requestId: uuid(), supplierId, amount: -4400, day: today(), reason: "Freight" });
-    expect(await day()).toEqual({ ...before, direct: before.direct + 30000 });
-    expect(await day(y)).toEqual({ ...old, direct: old.direct + 700 });
+    const [now, then] = [await day(), await day(y)], sums = (d: typeof now) => ({ ...d, tabs: Object.values(d.tabs).map((t) => [t.in, t.out, t.lines]) });
+    expect([sums(now), sums(then)]).toEqual([sums(before), sums(old)]);
+    expect(now.tabs.upi.cross).toHaveLength(before.tabs.upi.cross.length + 1);
+    expect(then.tabs.upi.cross).toMatchObject([...old.tabs.upi.cross, { amount: 700, name: expect.stringContaining("paid Sagar Ply") }]);
     expect(await reader(s)((c) => q.directPayments(c, y))).toMatchObject([{ day: y, amount: 700 }]);
     expect((await reader(s)((c) => q.directPayments(c, today()))).filter((r) => r.customerId === id)).toHaveLength(2); // typed in today counts too
     expect((await reader(s)((c) => q.payments(c, "in", today()))).filter((p) => p.customerId === id)).toEqual([]);
     expect((await reader(s)((c) => gstReport(c, today().slice(0, 7)))).sales.bills).toBe((await s.db("select 1 from bills where status = 'ok'")).length);
     await s.owner("cancelAdjustment", { id: x, reason: "Wrong amount" });
-    expect(await day()).toEqual(before);
+    const back = await day();
+    expect(back.tabs.upi.cross.pop()).toMatchObject({ off: true, subject: null });
+    expect(back).toEqual(before);
     expect((await reader(s)((c) => q.directPayments(c, today()))).find((r) => r.id === x)).toMatchObject({ status: "cancelled", cancelReason: "Wrong amount" });
   });
 });

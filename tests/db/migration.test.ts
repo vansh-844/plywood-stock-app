@@ -39,7 +39,11 @@ beforeAll(async () => {
   // Only this file: each test file has its own process and pool
   [process.env.DATABASE_ADMIN_URL, process.env.DATABASE_URL] = [admin, app];
 
+  // Adding a worker writes them on the staff list too, which is not there yet. Something to write on until the move
+  await asAdmin((tx) => tx.many("create table staff (id uuid default gen_random_uuid(), business_id uuid, name text, user_id uuid)"));
+  await asAdmin((tx) => tx.many("grant all on staff to shop_app"));
   s = await openShop();
+  await asAdmin((tx) => tx.many("drop table staff"));
   const fy = fyOf(old.day);
   first = await asAdmin((tx) => oldBill(tx, s, { customerId: s.ramesh, number: `${fy}/1`, fy, seq: 1, day: old.day, qty: 10, rate: old.rate, paid: 10000, account: true }));
   await asAdmin((tx) => tx.many("insert into counters (business_id, kind, fy, next) values ($1, 'bill', $2, 2)", [s.businessId, fy]));
@@ -64,8 +68,9 @@ it("adds to a database in use without changing a row of it", async () => {
   expect(before.bills).toHaveLength(1);
   expect(before.customer_entries).toHaveLength(3);
   expect(await rows(columns)).toEqual(before);
-  expect(await tables()).toEqual([...Object.keys(columns), "adjustments"].sort());
+  expect(await tables()).toEqual([...Object.keys(columns), "adjustments", "cash_entries", "day_checks", "staff"].sort());
   expect(await s.db("select freight, other_charge, other_charge_for, balance_before, last_paid, last_paid_on from bills")).toEqual([{ freight: 0, other_charge: 0, other_charge_for: "", balance_before: null, last_paid: null, last_paid_on: null }]);
+  expect(await s.db("select name, user_id, active from staff")).toEqual([{ name: "Suresh", user_id: s.workerId, active: true }]);
   const said: string[] = [];
   await migrate(admin, app, (x) => said.push(x)); // again: nothing left to do
   expect(said).toEqual([]);
@@ -91,6 +96,16 @@ it("the database checks the new parts of a bill", async () => {
   const [{ id: sup }] = await s.db<{ id: string }>("select id from suppliers");
   for (const bad of [{ kind: "direct", c: s.ramesh, amount: 1 }, { kind: "direct", c: s.ramesh, s: sup, amount: -1 }, { kind: "change", c: s.ramesh, s: sup, amount: 1 }, { kind: "change", amount: 1 }, { kind: "change", c: s.ramesh, amount: 0 }])
     await expect(add(bad), JSON.stringify(bad)).rejects.toThrow(/violates check constraint/);
+});
+
+it("the database checks entries, and lets the app change no amount of them", async () => {
+  const entry = (row: object) => s.db("insert into cash_entries (business_id, request_id, created_by, day, kind, what, staff_id, direction, amount, cut, method) select $1, gen_random_uuid(), $2, now(), x.kind, coalesce(x.what, ''), x.staff, coalesce(x.dir, 'out'), x.amount, coalesce(x.cut, 0), coalesce(x.method, 'cash') from jsonb_to_record($3) as x(kind text, what text, staff uuid, dir text, amount bigint, cut bigint, method text)", [s.businessId, s.workerId, JSON.stringify(row)]);
+  const [{ id: staff }] = await s.db<{ id: string }>("select id from staff");
+  for (const bad of [{ kind: "expense", amount: 1 }, { kind: "expense", what: "Tea", amount: -1 }, { kind: "expense", what: "Tea", amount: 0 }, { kind: "expense", what: "Tea", amount: 1, dir: "in" }, { kind: "salary", amount: 1 }, { kind: "family", what: "Amit", staff, amount: 1 }, { kind: "advance", staff, amount: 1, cut: 1 }, { kind: "home", amount: 1, method: "upi" }])
+    await expect(entry(bad), JSON.stringify(bad)).rejects.toThrow(/violates check constraint/);
+  await entry({ kind: "expense", what: "Tea", amount: 100 });
+  await expect(s.db("update cash_entries set amount = 1")).rejects.toThrow(/permission denied/);
+  for (const t of ["cash_entries", "day_checks", "staff"]) await expect(s.db(`delete from ${t}`), t).rejects.toThrow(/permission denied/);
 });
 
 it("the new app goes on from there: returns, last price, balance on the next bill", async () => {

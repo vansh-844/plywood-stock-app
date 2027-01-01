@@ -33,6 +33,17 @@ describe("a bill while it is typed", () => {
     expect([go("item"), go("percent", "5"), go("amount", "100.50"), go("none")].map((w) => w.bill?.total)).toEqual([4_154_00, 3_696_00, 3_621_00, 3_520_00]);
     expect(go("amount", "")).toMatchObject({ ready: false, gstProblem: "Enter the GST amount" });
   });
+  it("takes off what the customer paid straight to a supplier", () => {
+    const one = { saleType: "retail" as const, walkIn: true, lines: [sheet("1")] }, sup = (amount: string, id: string | null = "v") => ({ id, text: "Verma", amount, note: "" });
+    const go = (d: Draft) => ({ d, w: workOut(d, items, false) }), all = go(draft({ ...one, supplier: sup("") })); // 4,154
+    expect(all.w).toMatchObject({ toSupplier: 4_154_00, pays: [], credit: 0, payProblem: "" });
+    expect(toBill(all.d, all.w, null)).toMatchObject({ payments: [], supplierPaid: { supplierId: "v", amount: 4_154_00 } });
+    expect(go(draft({ ...one, supplier: sup("4000") })).w).toMatchObject({ toSupplier: 4_000_00, pays: [{ method: "cash", amount: 154_00 }], credit: 0, payProblem: "" });
+    expect(go(draft({ ...one, walkIn: false, customerId: "c", supplier: sup("4000") })).w).toMatchObject({ pays: [], credit: 154_00, payProblem: "" });
+    expect(["5000", "x", "0"].map((a) => go(draft({ ...one, supplier: sup(a) })).w.payProblem)).toEqual(["This is more than the bill", "Enter the amount the supplier got", "Enter the amount the supplier got"]);
+    expect(go(draft({ ...one, supplier: sup("5000") })).w.change).toBe(0); // nothing came into the drawer
+    expect(go(draft({ ...one, supplier: sup("", null) })).w.payProblem).toBe("Choose the supplier from the list");
+  });
   it("opens a bill held from when discounts were given, without the discount", () => {
     const old = { requestId: "x", lines: [{ ...sheet("1"), discount: "10", pct: true }], discount: "", pct: false, pay: [], customerId: "c" };
     expect(hadDiscount(old)).toBe(true);

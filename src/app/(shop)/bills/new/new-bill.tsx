@@ -9,7 +9,7 @@ import { emptyDraft, hadDiscount, newLine, readDraft, toBill, workOut, type Draf
 import { STATES } from "@/lib/gst";
 import { count, rateUnit } from "@/lib/labels";
 import { inr, rupees, toInput } from "@/lib/money";
-import type { Customer, Driver, Held, Item, Shop, Size } from "@/server/queries";
+import type { Customer, Driver, Held, Item, Shop, Size, Supplier } from "@/server/queries";
 import { Field, H2, More, Note, Problem } from "@/ui/bits";
 import { call, newId, useCall, wide } from "@/ui/call";
 import { DeliveryFields } from "@/ui/delivery";
@@ -25,14 +25,14 @@ import { LineEditor } from "./line-editor";
 import { KINDS } from "./new-bill-bones";
 
 type Props = {
-  items: Item[]; customers: Customer[]; drivers: Driver[]; shop: Shop; today: string; held: Held[]; owner: boolean;
+  items: Item[]; customers: Customer[]; drivers: Driver[]; suppliers: Supplier[]; shop: Shop; today: string; held: Held[]; owner: boolean;
   copy: { id: string; number: string; customerId: string | null; saleType: Draft["saleType"]; lines: DraftLine[]; gone: string[] } | null; start: { customer: string | null; item: string | null; held: string | null };
 };
 type Extra = "date" | "charges" | "gst" | "remarks";
 
 const CHECK_PRICES = "Discounts are no longer given, so the one on this bill is gone. Check the prices.";
 
-export function NewBill({ items, customers, drivers, today, shop, held, owner, copy, start }: Props) {
+export function NewBill({ items, customers, drivers, suppliers, today, shop, held, owner, copy, start }: Props) {
   const router = useRouter();
   // Only kept here, on purpose: whoever leaves starts again from retail or wholesale
   const [d, setD] = useState<Draft>(() => emptyDraft(newId()));
@@ -80,13 +80,13 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, c
   function pickCustomer(id: string | null) {
     setWho("");
     setShowBuyer(false);
-    flushSync(() => set({ customerId: id, walkIn: !id, atShop: false, buyer: nobody, ...(!id || d.walkIn ? { pay: [] } : {}) }));
+    flushSync(() => set({ customerId: id, walkIn: !id, atShop: false, buyer: nobody, ...(!id || d.walkIn ? { pay: [], supplier: null } : {}) }));
     if (wide()) searchBox.current?.focus();
   }
-  const changeCustomer = () => (flushSync(() => set({ customerId: null, walkIn: false, atShop: false, buyer: nobody, ...(d.walkIn && { pay: [] }) })), whoBox.current?.focus());
+  const changeCustomer = () => (flushSync(() => set({ customerId: null, walkIn: false, atShop: false, buyer: nobody, ...(d.walkIn && { pay: [], supplier: null }) })), whoBox.current?.focus());
   function pickType(saleType: "retail" | "wholesale") {
     const drop = saleType === "wholesale" && d.walkIn;
-    flushSync(() => set({ saleType, ...(drop && { walkIn: false, buyer: nobody, pay: [] }) }));
+    flushSync(() => set({ saleType, ...(drop && { walkIn: false, buyer: nobody, pay: [], supplier: null }) }));
     if (!wide()) return;
     if (d.customerId || (d.walkIn && !drop)) searchBox.current?.focus();
     else whoBox.current?.focus();
@@ -167,7 +167,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, c
     try {
       const r = await call("saveBill", { ...toBill(d, w, place), ...more });
       if ("needsOk" in r && r.needsOk) return setAsk(r.needsOk);
-      setDone({ kind: "saved", bill: r.saved!, expected: total, phone: customer?.phone || d.buyer.phone });
+      setDone({ kind: "saved", to: d.supplier && w.toSupplier ? { name: d.supplier.text, amount: w.toSupplier } : null, bill: r.saved!, expected: total, phone: customer?.phone || d.buyer.phone });
       reset();
       router.refresh();
     } catch (e) {
@@ -378,7 +378,7 @@ export function NewBill({ items, customers, drivers, today, shop, held, owner, c
         </div>
       </div>
 
-      {box === "pay" && <PayBox d={d} w={w} customer={customer} onChange={(pay) => set({ pay })} onClose={() => setBox(null)} />}
+      {box === "pay" && <PayBox d={d} w={w} customer={customer} suppliers={suppliers} onChange={set} onClose={() => setBox(null)} />}
       {box === "take" && customer && over && (
         <TakePayment customer={customer} amount={over.owes - customer.creditLimit} today={today} onClose={() => setBox(null)} onSaved={(a) => (setBox(null), setSay(`${inr(a)} from ${customer.name} is saved.`), router.refresh())} />
       )}

@@ -189,7 +189,7 @@ export function billPdf(shop: Shop, b: Bill, { rate = true } = {}): Promise<Buff
       ...(b.roundOff ? ([["Rounding", rupees(b.roundOff, true)]] as [string, string][]) : []),
     ], ["Total", inr(b.total)]);
     d.font("r").fontSize(9).text(amountInWords(b.total), L, d.y, { width: W });
-    d.font("b").text([...paid.map((p) => `${METHOD_NAME[p.method]} ${inr(p.amount)}`), b.credit ? `On credit ${inr(b.credit)}` : ""].filter(Boolean).join("    "), { width: W });
+    d.font("b").text([...paid.map((p) => `${METHOD_NAME[p.method]} ${inr(p.amount)}`), ...b.direct.map((p) => `Paid ${inr(p.amount)}`), b.credit ? `On credit ${inr(b.credit)}` : ""].filter(Boolean).join("    "), { width: W });
     d.y += 8;
     owed(d, b);
     if (!plain) taxTable(d, b.lines, b.interState);
