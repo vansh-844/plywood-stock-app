@@ -5,13 +5,14 @@ import { showTime } from "@/lib/dates";
 import { pct } from "@/lib/labels";
 import { inr, parseRupees, toInput } from "@/lib/money";
 import type { Device, Worker } from "@/server/queries";
+import type { StaffRow } from "@/server/summary";
 import { Empty, Field, H2, Problem, Words } from "@/ui/bits";
 import { call, useCall } from "@/ui/call";
 import { Confirm, Dialog } from "@/ui/dialog";
 import { Num, Rupees } from "@/ui/fields";
 import { Avatar, Icon, Pic } from "@/ui/icons";
 
-export function People({ workers, devices, here }: { workers: Worker[]; devices: Device[]; here: string | null }) {
+export function People({ workers, staff, devices, here }: { workers: Worker[]; staff: StaffRow[]; devices: Device[]; here: string | null }) {
   const router = useRouter();
   const [edit, setEdit] = useState<Worker | "new" | null>(null), [label, setLabel] = useState(""), [code, setCode] = useState<{ code: string; label: string } | null>(null), [remove, setRemove] = useState<Device | null>(null);
   const { busy, error, run } = useCall();
@@ -25,6 +26,7 @@ export function People({ workers, devices, here }: { workers: Worker[]; devices:
           </button>
         ))}</div> : <Empty icon="customers">No workers yet. Add each person, so you can see who did what.</Empty>}
       </section>
+      <Staff staff={staff} />
       <section>
         <h2>Phones and laptops</h2>
         <p className="hint mt-1">Workers can only sign in on these. If a phone is lost, remove it here.</p>
@@ -44,6 +46,31 @@ export function People({ workers, devices, here }: { workers: Worker[]; devices:
       {remove && <Confirm title={`Remove ${remove.label}?`} button="Remove" onClose={() => setRemove(null)} onYes={() => run(async () => (await call("removeDevice", { id: remove.id }), router.refresh()))}>Nobody can use it until it is added again.</Confirm>}
       {edit && <Dialog title={edit === "new" ? "New worker" : edit.name} onClose={() => setEdit(null)}><WorkerForm w={edit === "new" ? null : edit} onSaved={() => (setEdit(null), router.refresh())} /></Dialog>}
     </>
+  );
+}
+
+/** Everyone who gets a salary. Who signs in is also under Workers, with the same name. */
+function Staff({ staff }: { staff: StaffRow[] }) {
+  const router = useRouter(), { busy, error, setError, run } = useCall();
+  const [edit, setEdit] = useState<{ id: string | null; name: string; active: boolean; signsIn: boolean } | null>(null);
+  return (
+    <section>
+      <H2 right={<button type="button" className="btn" onClick={() => (setError(null), setEdit({ id: null, name: "", active: true, signsIn: false }))}><Icon name="plus" size={19} />Add a person</button>}>Salary and advances</H2>
+      <p className="hint mt-1">Everyone the shop pays, also those who never sign in. Salaries and advances are written on Today, under Add entry.</p>
+      <div className="list">{staff.map((s) => (
+        <button key={s.id} type="button" className="row" onClick={() => (setError(null), setEdit(s))}><Avatar name={s.name} /><Words name={s.name} sub={s.advance ? `Advance open ${inr(s.advance)}` : "No advance open"} tags={!s.active && <span className="tag">Not working here</span>} /><Icon name="next" size={18} weight={2.2} className="text-muted" /></button>
+      ))}</div>
+      {edit && (
+        <Dialog title={edit.id ? edit.name || "Name" : "New person"} onClose={() => setEdit(null)}>
+          <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), run(async () => { await call("saveStaff", { id: edit.id, name: edit.name, active: edit.active }); setEdit(null); router.refresh(); }))}>
+            {edit.signsIn ? <p className="hint">{edit.name} signs in, so the name is changed under Workers.</p> : <Field label="Name"><input className="field" required maxLength={120} value={edit.name} autoComplete="off" onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>}
+            {edit.id && <label className="flex min-h-12 items-center gap-3 font-medium"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />Works here</label>}
+            <Problem error={error} />
+            <button className="btn btn-main min-h-[58px] w-full" disabled={busy || !edit.name.trim()}>{busy ? "Saving" : "Save"}</button>
+          </form>
+        </Dialog>
+      )}
+    </section>
   );
 }
 

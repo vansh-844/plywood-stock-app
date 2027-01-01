@@ -57,6 +57,10 @@ Opens new shops, gives owners a new password, switches a shop off, and works ins
 
 Changes without money are rows in `adjustments`, each with its entry in one or both accounts. `npm run books` checks these, the bill numbers and the bill totals for all shops. Tests run it after every group.
 
+## Today's summary
+
+`src/server/summary.ts` makes the lines of a day from payments, entries and direct payments each time it is asked. Nothing is saved but the ticks. Closing the day works the lines out again inside the same lock, so something saved a moment before cannot be closed over unseen. `src/server/drawer.ts` has the one rule for what cash should be there.
+
 ## Reports
 
 The reports read the bills directly. There are no saved totals and no nightly job, so they are always right and nothing has to be kept in step. Measured on made-up data on 31 Dec 2026, one year of dates: about 0.05 s or less for each report with one shop and 3 months of bills, and 0.4 s for the slowest with 3 shops and 5 years. The page asks for the figures and the first chart. The others come from `/api/reports/[part]` when they are nearly in sight. If the first one goes over a second on the live database, keep daily totals per item, updated by each save, before thinking of a job at night.

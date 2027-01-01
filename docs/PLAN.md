@@ -53,6 +53,8 @@ Added on 30 December 2026, from what the shop's old software did: the party's ba
 
 Added on 31 December 2026: the owner's Reports page, where the owner now lands, with eight reports: sales, quantity, top items, top parties, profit on goods, who owes, money in and out, and stock to act on. See RULES.md.
 
+Added on 2 January 2027, from the paper the shop fills in each day: Today's summary with Cash, UPI and Bank to tick before closing the day, entries for expenses, salaries, advances, family, home and bank, Add expense for workers on Sales, and Paid to supplier on a bill. Decided by the owner: one Today page, never seen by workers; three tabs with boxes; nothing asked about what stays in the drawer. A monthly view is not built.
+
 ## Defaults chosen while building, not the owner's decisions
 
 | Question | Built as | Cost to change later |
@@ -64,6 +66,9 @@ Added on 31 December 2026: the owner's Reports page, where the owner now lands, 
 | Worker limits | Set for each worker | None, it is a setting |
 | Freight | No GST on it, and not given back on a return | Small |
 | Last price | Shown with a button, not filled in by itself | Small |
+| Ticking before closing | All cash must be ticked. UPI and bank can wait for the next day | Small |
+| Salaries, family, home and bank entries | Owner only | Small |
+| Paid to supplier on a bill | Anyone who can make a bill | Small |
 | Money paid out | Owner only | None, it is a setting for each worker |
 | Businesses | One shared database | High, but it is the agreed proposal |
 

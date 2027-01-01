@@ -101,10 +101,10 @@ function DirectList({ rows, day, today, owner }: { rows: q.DirectRow[]; day: str
           {rows.map((r) => (
             <div key={r.id} className={`row items-start md:items-center ${r.status === "ok" ? "" : "text-muted"}`}>
               <Avatar name={r.customer} />
-              <Words name={<><Link className="hover:underline" prefetch={false} href={`/customers/${r.customerId}`}>{r.customer}</Link> paid <Link className="hover:underline" prefetch={false} href={`/suppliers/${r.supplierId}`}>{r.supplier}</Link></>}
-                sub={[r.day !== day && `paid on ${showDay(r.day, today)}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")} tags={r.status !== "ok" && <span className="tag whitespace-normal">Cancelled. {r.cancelReason}</span>} />
+              <Words name={<>{r.customerId ? <Link className="hover:underline" prefetch={false} href={`/customers/${r.customerId}`}>{r.customer}</Link> : r.customer} paid <Link className="hover:underline" prefetch={false} href={`/suppliers/${r.supplierId}`}>{r.supplier}</Link></>}
+                sub={[r.day !== day && `paid on ${showDay(r.day, today)}`, r.bill && `bill ${r.bill}`, r.note, `by ${r.by}`].filter(Boolean).join(", ")} tags={r.status !== "ok" && <span className="tag whitespace-normal">Cancelled. {r.cancelReason}</span>} />
               <span className="flex flex-col items-end"><span className={`num amount ${r.status === "ok" ? "" : "line-through"}`}>{inr(r.amount)}</span>
-                {owner && r.status === "ok" && <CancelAdjustment id={r.id} title={`Cancel ${inr(r.amount)} paid by ${r.customer} to ${r.supplier}?`} />}</span>
+                {owner && r.status === "ok" && r.customerId && <CancelAdjustment id={r.id} title={`Cancel ${inr(r.amount)} paid by ${r.customer} to ${r.supplier}?`} />}</span>
             </div>
           ))}
         </div>

@@ -5,13 +5,14 @@ The people using this are busy, standing at a counter, often on a phone. Some do
 ## Rules for a screen
 
 - One main button, black, at the bottom. On a phone it stays above the menu (`.bar`). When money goes out it is orange.
-- Six places only: Sales, Purchase, Parties, Payments, Stock, Reports. Reports is for the owner, who lands on it. Today is a tab on it, and requests that wait for an OK are on top of both. Workers land on Sales. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
+- Six places only: Sales, Purchase, Parties, Payments, Stock, Reports. Reports is for the owner, who lands on it. Today is a tab on it, and requests that wait for an OK are on top of both. Workers land on Sales, where Add expense is their way to write money that went out. Everything else is reached from one of them. They are at the bottom of a phone, and on the left of a laptop.
 - Sales and Purchase show today's list first. Making a new one is a page of its own, without the list.
 - New bill asks Retail or Wholesale, then is one page in the order people work: party, items, driver, extras. It must work without a mouse on the laptop (party, Enter, item, Enter, count, Enter, Enter on an empty item box goes to the driver, then to Save) and with one thumb on a phone.
 - Leaving New bill clears all of it, retail or wholesale too. With items on it, it asks first: stay, hold it for later, or leave and clear (`useLeave`). A held bill that was not changed does not ask.
 - After a bill is saved: Print with rate, Print without rate, New bill, Close.
 - Show the effect before saving: what they will owe, change to give back, stock left. On New bill credit is already chosen, so how they pay is one quiet line next to Save, with a Change button.
 - Say what is wrong next to where it is wrong, and what to do. Never clear what was typed.
+- Today's summary is a list to tick: the box is the first thing on a line and shows at once, the save goes on behind it. Touching the name opens what can be done with that line.
 - Ask "are you sure" only for things that are hard to undo. Everything else can be cancelled later. Ask with `Confirm`, not with the browser's own box.
 - While data is on the way, show the page itself: titles, labels and buttons with their real words, and grey shapes only where data will be, in the same places and sizes so nothing jumps. No spinners, no "Loading". Buttons that need the data look switched off. What a worker may not see has no shape either (`owner-only`, `pay-out-only`). When a list changes, the old rows stay, paler, until the new ones are here.
 - Long lists come in parts while scrolling. The back button returns to the same place in them.

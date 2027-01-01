@@ -44,6 +44,8 @@ export const billInput = z.object({
   freight: f.paise.default(0),
   other: z.object({ amount: f.paise.default(0), what: f.text(40).default("") }).default({ amount: 0, what: "" }),
   payments: z.array(z.object({ method: f.method, amount: f.amount, note: f.text().default("") })).max(8).default([]),
+  /** The part the customer paid straight to one of our suppliers. It counts as paid, and no money came to the shop */
+  supplierPaid: z.object({ supplierId: f.id, amount: f.amount, note: f.text().default("") }).nullable().default(null),
   /** "Remarks" on the screen */
   note: f.text(300).default(""),
   copiedFrom: f.id.nullable().default(null),
@@ -126,9 +128,13 @@ async function prepare(ctx: Ctx, input: BillInput) {
   if (input.gst.mode !== "none" && !buyer.gstin && calc.taxable >= NAME_NEEDED_FROM && (!buyer.name || !buyer.address))
     throw new UserError("For ₹50,000 or more, the bill needs the buyer's name and address", { code: "address" });
 
+  const direct = input.supplierPaid, supplier = direct && (await tx.maybe<{ id: string; name: string }>("select id, name from suppliers where id = $1", [direct.supplierId]));
+  if (direct && !supplier) throw new UserError("Choose the supplier again");
+  if (direct && direct.amount > calc.total) throw new UserError("What the supplier got is more than the bill");
+
   // Extra cash is change to give back, so it is not recorded as received
   const pays = input.payments.map((p) => ({ ...p }));
-  let over = pays.reduce((a, p) => a + p.amount, 0) - calc.total;
+  let over = pays.reduce((a, p) => a + p.amount, 0) + (direct?.amount ?? 0) - calc.total;
   const change = Math.max(0, over);
   for (const p of pays) {
     if (over <= 0) break;
@@ -139,7 +145,7 @@ async function prepare(ctx: Ctx, input: BillInput) {
   }
   if (over > 0) throw new UserError("The UPI, bank or cheque amount is more than the bill");
   const payments = pays.filter((p) => p.amount > 0);
-  const paid = payments.reduce((a, p) => a + p.amount, 0);
+  const paid = payments.reduce((a, p) => a + p.amount, 0) + (direct?.amount ?? 0);
   const credit = calc.total - paid;
   if (credit > 0 && !customer) throw new UserError(`${inr(credit)} is not paid. Choose a ${noun} to give credit`, { code: "customer" });
 
@@ -161,7 +167,7 @@ async function prepare(ctx: Ctx, input: BillInput) {
     if (n > l.s!.qty)
       reasons.push({ kind: "stock", value: n - l.s!.qty, text: `Only ${count(Math.max(0, l.s!.qty), l.p.word)} of ${[l.p.name, sizeText(l.s!, l.p.dim_unit)].filter(Boolean).join(", ")} in stock. This bill needs ${n}.` });
   }
-  return { customer, buyer, day, delivery, place, interState: place !== shop.state_code, calc, lines: good, payments, paid, credit, change, reasons };
+  return { customer, buyer, day, delivery, place, interState: place !== shop.state_code, calc, lines: good, payments, direct: direct && { ...direct, name: supplier!.name }, paid, credit, change, reasons };
 }
 
 /** The owner said yes to this much. Stock can change on its own. */
@@ -237,6 +243,13 @@ export const saveBill = action({
         paid_on: b.day, note: p.note, bill_id: billId, at_sale: true, created_by: ctx.user.id,
       });
       if (b.customer) await tx.insert("customer_entries", { ...entry, kind: "payment_in", amount: -p.amount, payment_id });
+    }
+    if (b.direct) {
+      const { supplierId: supplier_id, amount, note, name } = b.direct;
+      const adjustment_id = await tx.insert("adjustments", { business_id, request_id: input.requestId, kind: "direct", customer_id: b.customer?.id, supplier_id, amount, day: b.day, note, bill_id: billId, created_by: ctx.user.id });
+      if (b.customer) await tx.insert("customer_entries", { ...entry, kind: "direct", amount: -amount, adjustment_id });
+      await tx.insert("supplier_entries", { business_id, supplier_id, entry_date: b.day, kind: "direct", amount: -amount, adjustment_id, user_id: ctx.user.id });
+      await log(ctx, "direct", `${b.buyer.name || "A walk-in"} paid ${inr(amount)} of bill ${number} directly to ${name}` + (note ? `. ${note}` : ""), { id: adjustment_id, link: `/bills/${billId}` });
     }
     if (b.customer && !b.customer.address && b.buyer.address) await tx.many("update customers set address = $2 where id = $1", [b.customer.id, b.buyer.address]);
     if (input.approvalId) await tx.many("update approvals set status = 'used', bill_id = $2 where id = $1 and status = 'allowed'", [input.approvalId, billId]);
@@ -328,6 +341,12 @@ export const cancelBill = action({
       for (const p of await tx.many("select id, amount from payments where bill_id = $1 and at_sale and status = 'ok'", [b.id])) {
         await tx.many("update payments set status = 'cancelled', cancelled_on = $2, cancelled_by = $3, cancel_reason = $4 where id = $1", [p.id, ctx.today, ctx.user.id, `Bill cancelled: ${input.reason}`]);
         if (b.customer_id) await tx.insert("customer_entries", { ...entry, kind: "payment_cancel", amount: p.amount, payment_id: p.id });
+      }
+    if (input.money === "undo")
+      for (const a of await tx.many("select id, supplier_id, amount from adjustments where bill_id = $1 and status = 'ok'", [b.id])) {
+        await tx.many("update adjustments set status = 'cancelled', cancelled_on = $2, cancelled_by = $3, cancel_reason = $4 where id = $1", [a.id, ctx.today, ctx.user.id, `Bill cancelled: ${input.reason}`]);
+        if (b.customer_id) await tx.insert("customer_entries", { ...entry, kind: "adjustment_cancel", amount: a.amount, adjustment_id: a.id });
+        await tx.insert("supplier_entries", { business_id, supplier_id: a.supplier_id, entry_date: ctx.today, kind: "adjustment_cancel", amount: a.amount, adjustment_id: a.id, user_id: ctx.user.id });
       }
     await log(ctx, "bill_cancel", `Cancelled bill ${b.number}, ${inr(b.total)}: ${input.reason}`, { id: b.id, link: `/bills/${b.id}`, approvedBy: approver?.name });
   },

@@ -75,6 +75,7 @@ export const cancelAdjustment = action({
     await lockBusiness(ctx);
     const a = await tx.maybe("select a.*, c.name as customer, s.name as supplier from adjustments a left join customers c on c.id = a.customer_id left join suppliers s on s.id = a.supplier_id where a.id = $1", [id]);
     if (!a) throw new UserError("Entry not found");
+    if (a.kind === "direct" && !a.customer_id) throw new UserError("This was paid by a walk-in with their bill. Cancel the bill instead");
     if (a.status === "cancelled") throw new UserError("This is already cancelled");
     await tx.many("update adjustments set status = 'cancelled', cancelled_on = $2, cancelled_by = $3, cancel_reason = $4 where id = $1", [id, ctx.today, ctx.user.id, reason]);
     const entry = { business_id, entry_date: ctx.today, kind: "adjustment_cancel", amount: a.kind === "direct" ? a.amount : -a.amount, adjustment_id: id, user_id: ctx.user.id };

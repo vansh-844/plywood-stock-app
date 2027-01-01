@@ -2,6 +2,7 @@ import "server-only";
 import * as adjust from "./adjust";
 import * as bills from "./bills";
 import * as delivery from "./delivery";
+import * as entries from "./entries";
 import * as importing from "./import";
 import * as money from "./money";
 import * as people from "./people";
@@ -13,6 +14,7 @@ export const actions = {
   saveBill: bills.saveBill, holdBill: bills.holdBill, dropHeld: bills.dropHeld, askOwner: bills.askOwner, decideApproval: bills.decideApproval,
   cancelBill: bills.cancelBill, returnItems: bills.returnItems,
   savePayments: money.savePayments, cancelPayment: money.cancelPayment, closeDay: money.closeDay,
+  saveEntry: entries.saveEntry, cancelEntry: entries.cancelEntry, tickEntry: entries.tickEntry, moveCheque: entries.moveCheque, saveStaff: entries.saveStaff,
   saveDirect: adjust.saveDirect, changeBalance: adjust.changeBalance, cancelAdjustment: adjust.cancelAdjustment,
   saveProduct: stock.saveProduct, setProductActive: stock.setProductActive, correctStock: stock.correctStock,
   savePurchase: purchases.savePurchase, saveCosts: purchases.saveCosts, cancelPurchase: purchases.cancelPurchase, returnPurchase: purchases.returnPurchase,

@@ -149,7 +149,7 @@ describe("freight and another charge", () => {
     const id = await party(), day = () => reader(s)((c) => q.day(c, today())), before = await day();
     const bill = { customerId: id, lines: [s.hinges(1)], freight: 4700, other: { amount: 1000, what: "Loading" }, payments: cash(6000) };
     const b = await sell(s.owner, bill);
-    expect(await day()).toMatchObject({ sold: before.sold + 11000, saleCash: before.saleCash + 6000, drawer: before.drawer + 6000 });
+    expect(await day()).toMatchObject({ sold: before.sold + 11000, drawer: before.drawer + 6000 });
     await s.owner("cancelBill", { id: b.id, reason: "Wrong item", money: "undo" });
     expect(await s.owes(id)).toBe(0);
     expect(await day()).toMatchObject({ sold: before.sold, drawer: before.drawer });

@@ -1,10 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { METHOD_NAME } from "@/lib/labels";
+import { count, METHOD_NAME } from "@/lib/labels";
 import { inr } from "@/lib/money";
 import { action, isOwner, lockBusiness, log, mayPayOut, nextNumber } from "../context";
 import { UserError } from "../db";
+import { dayStart } from "../drawer";
 import * as f from "../inputs";
+import { openingSubject, summary, TABS, toCheck } from "../summary";
 
 const payLine = z.object({
   customerId: f.id.nullable().default(null),
@@ -95,28 +97,31 @@ export const cancelPayment = action({
   },
 });
 
+/** Cash is counted and every cash entry is ticked. Money that has not reached the bank may be left for the next day. */
 export const closeDay = action({
   owner: true,
-  input: z.object({ day: f.day, openingCash: f.paise, counted: f.paise, leftInDrawer: f.paise, note: f.text(300).default("") }),
+  input: z.object({
+    day: f.day, counted: f.paise, /** Only asked while nobody has closed a day yet */ openingCash: f.paise.nullable().default(null),
+    /** Close although UPI or bank entries are not ticked. They are on the next day's list again */
+    leave: z.boolean().default(false), note: f.text(300).default(""),
+  }),
   async run(ctx, i) {
     await lockBusiness(ctx);
     if (i.day > ctx.today) throw new UserError("That day has not come yet");
-    if (i.leftInDrawer > i.counted) throw new UserError("You cannot leave more in the drawer than you counted");
-    if (await ctx.tx.maybe("select 1 as x from day_closings where day = $1", [i.day])) throw new UserError("This day is already closed");
-    const expected = i.openingCash + (await cashMoved(ctx.tx, i.day));
+    const begin = await dayStart(ctx, i.day);
+    if (begin.closing) throw new UserError("This day is already closed");
+    if (!begin.known && i.openingCash === null) throw new UserError("Write the cash that was in the drawer at the start");
+    const s = await summary(ctx, i.day, begin), list = TABS.map((t) => toCheck(s.tabs[t])), left = list.map((l) => l.filter((x) => !x.checked).length);
+    if (left[0]) throw new UserError("Check all the cash entries first", { code: "changed" });
+    const unchecked = left[1] + left[2], openingCash = begin.known ? begin.start : i.openingCash!;
+    if (unchecked && !i.leave) throw new UserError("Check what is left, or leave it for tomorrow", { code: "changed" });
+    const expected = openingCash - begin.start + s.drawer, diff = i.counted - expected;
     await ctx.tx.insert("day_closings", {
-      business_id: ctx.businessId, day: i.day, opening_cash: i.openingCash, expected, counted: i.counted, left_in_drawer: i.leftInDrawer, note: i.note, closed_by: ctx.user.id,
+      business_id: ctx.businessId, day: i.day, opening_cash: openingCash, expected, counted: i.counted, left_in_drawer: i.counted, note: i.note, closed_by: ctx.user.id, entries: list.flat().length, unchecked,
     });
-    const diff = i.counted - expected;
-    await log(ctx, "day_close", `Closed ${i.day}. Counted ${inr(i.counted)}, ` + (diff === 0 ? "exact" : `${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than expected`), { link: `/today?day=${i.day}` });
+    // The first time, the opening cash is only known now. Its tick was made before it had an amount
+    if (!begin.known) await ctx.tx.many("insert into day_checks (business_id, tab, subject, day, checked_by) values ($1, 'cash', $2, $3, $4) on conflict do nothing", [ctx.businessId, openingSubject(i.day, openingCash), i.day, ctx.user.id]);
+    await log(ctx, "day_close", `Closed ${i.day}. Counted ${inr(i.counted)}, ` + (diff === 0 ? "exact" : `${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than expected`) + (unchecked ? `. ${count(unchecked, "entry")} not checked` : ""), { link: `/today?day=${i.day}` });
     return { expected, difference: diff };
   },
 });
-
-/** Cash in less cash out on one day. A cancelled payment counts on its day and is taken back on the day it was cancelled. */
-export async function cashMoved(tx: import("../db").Tx, day: string): Promise<number> {
-  const r = await tx.one(
-    `select coalesce(sum(case when direction = 'in' then amount else -amount end * ((paid_on = $1)::int - coalesce((cancelled_on = $1)::int, 0))), 0)::bigint as n
-       from payments where method = 'cash' and (paid_on = $1 or cancelled_on = $1)`, [day]);
-  return r.n;
-}

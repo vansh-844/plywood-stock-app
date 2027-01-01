@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: PageProps<"/bills/new">) {
     const items = await q.catalogue(ctx);
     const old = isId(p.copy) ? await q.bill(ctx, p.copy) : null;
     return {
-      items, customers: await q.customers(ctx), drivers: await q.drivers(ctx), today: ctx.today, shop: await q.shop(ctx), held: await q.heldBills(ctx), owner: isOwner(ctx),
+      items, customers: await q.customers(ctx), drivers: await q.drivers(ctx), suppliers: await q.suppliers(ctx), today: ctx.today, shop: await q.shop(ctx), held: await q.heldBills(ctx), owner: isOwner(ctx),
       copy: old && { ...copyLines(old, items), id: old.id, number: old.number, customerId: old.customerId, saleType: old.saleType },
     };
   });

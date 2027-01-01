@@ -150,6 +150,8 @@
   .bones > [aria-hidden] { pointer-events: none; }
   /* What only some people have, on a page that does not know yet who is looking. The menu does */
   body:not(:has([data-owner])) .owner-only, body:not(:has([data-pay-out])) .pay-out-only { display: none; }
+  /* What can no longer be done once the day is closed */
+  body:has([data-day-closed]) .open-only { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .bones .bone, .bones .bone-block { animation: bones-breathe 1s 0.5s ease-in-out infinite alternate; }
   }

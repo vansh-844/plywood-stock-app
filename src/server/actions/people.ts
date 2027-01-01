@@ -112,9 +112,13 @@ export const saveWorker = action({
         `update users set name = $2, max_discount_bp = $3, max_credit_per_bill = $4, can_pay_out = $5, active = $6, pin_hash = coalesce($7, pin_hash), failed_tries = 0, locked_until = null
           where id = $1 and role = 'worker' returning id`, [id, w.name, w.maxDiscountBp, w.maxCreditPerBill, w.canPayOut, w.active, pin_hash]);
       if (!r) throw new UserError("Worker not found");
+      await ctx.tx.many("update staff set name = $2 where user_id = $1", [id, w.name]);
       if (w.pin || !w.active) await ctx.tx.many("update sessions set ended_at = now() where user_id = $1 and ended_at is null", [id]);
-    } else
+    } else {
       id = await ctx.tx.insert("users", { business_id: ctx.businessId, name: w.name, role: "worker", pin_hash, max_discount_bp: w.maxDiscountBp, max_credit_per_bill: w.maxCreditPerBill, can_pay_out: w.canPayOut, active: w.active });
+      // Salary and advances can be written for them at once
+      await ctx.tx.insert("staff", { business_id: ctx.businessId, name: w.name, user_id: id });
+    }
     await log(ctx, "people", `${w.id ? "Changed" : "Added"} ${w.name}: prices down to ${w.maxDiscountBp / 100}% below normal` + (w.active ? "" : ", can no longer sign in") + (w.pin && w.id ? ", new PIN" : ""), { id, link: "/settings/people" });
     return { id };
   },

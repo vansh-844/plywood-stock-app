@@ -6,6 +6,7 @@ import { actions, type Actions } from "@/server/actions";
 import { checkBooks } from "@/server/books";
 import { loadUser, makeCtx, type Ctx, type User } from "@/server/context";
 import { inBusiness, Tx } from "@/server/db";
+import { summary, TABS, toCheck, type Tab } from "@/server/summary";
 import { runAction } from "@/server/run";
 import { createBusiness } from "@/server/setup";
 
@@ -71,6 +72,12 @@ export async function sell(call: Shop["owner"], bill: Omit<Bill, "requestId"> & 
   return r.saved;
 }
 export const booksAreRight = () => asAdmin(checkBooks);
+
+/** Ticks what is on the day's lists, on one tab or on all of them. */
+export async function tick(s: Shop, day: string, tabs: readonly Tab[] = TABS) {
+  const list = await reader(s)((c) => summary(c, day));
+  for (const tab of tabs) for (const l of toCheck(list.tabs[tab])) if (!l.checked) await s.owner("tickEntry", { day, tab, subject: l.subject!, checked: true });
+}
 
 /** Reads the way a page does, as the owner or another person of the shop. */
 export const reader = (s: Shop) => async <T>(work: (c: Ctx) => Promise<T>, userId?: string) => {

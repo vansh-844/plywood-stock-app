@@ -75,6 +75,8 @@ Both are in `adjustments`, never in `payments`, so they do not touch the cash dr
 
 The owner can cancel either. The history keeps both, and the old dues come back with their old age.
 
+**Paid to supplier on a bill.** A customer can pay our supplier for all or part of a new bill, also a walk-in. The bill keeps it as a `direct` adjustment with its `bill_id`. The bill is paid by that much, the shop owes the supplier that much less, and no payment is made, so the drawer, UPI and bank do not change. Anyone who may make a bill may do this. For a walk-in it has no customer, so it can only be undone by cancelling the bill. The printed bill says "Paid" and does not name the supplier.
+
 ## Payments and dues
 
 - Extra cash is change and is not recorded. UPI, bank and cheque cannot be more than the bill.
@@ -101,7 +103,31 @@ After the month ends only a return is possible, because the bill may already be 
 
 ## The cash drawer
 
-Should be there = what was left at the last closing + cash in − cash out since. Closing records the count and the difference. A change made to a closed day shows a note, and the closing itself is not altered.
+Should be there = what was counted at the last closing + cash in − cash out since. Cash in and out are payments in cash and cash entries. Closing records the count and the difference, and the count is the next day's opening. Cash taken home is an entry of its own, made before closing. The very first closing also asks what was in the drawer at the start. A change made to a closed day shows a note, and the closing itself is not altered.
+
+## Entries: money that is not a bill or a party's payment
+
+In `cash_entries`, each paid by cash, UPI or bank. Never changed: a wrong one is cancelled, stays in the list crossed out, and the right one is added.
+
+| Kind | Who | Notes |
+|---|---|---|
+| Expense | Anyone, a worker for today only | Tea, freight, printing paper, tools, petrol or other. A worker sees and cancels only their own of the same day |
+| Salary | Owner | The advances still open are cut from it, never more than the salary. The rest stays open |
+| Advance | Owner | Open until a salary cuts it |
+| Family | Owner | Taken out by someone of the family |
+| Home | Owner | Cash taken home is still the shop's. Cash at home = taken − brought back, and never goes below 0 |
+| Bank | Owner | Cash put in or taken from the bank. One entry, a line on both tabs |
+
+Salaries and advances go to `staff`, which has everyone the shop pays. Workers who sign in are in it by themselves. Entries are not in Reports yet, so "money in and out" there is still only parties and suppliers.
+
+## Today's summary (`src/server/summary.ts`)
+
+Everything that moved on a day, in three tabs: Cash, UPI, Bank. Each line has a box to tick, kept in `day_checks`. A tick belongs to what the line says: when the retail total or the opening balance changes, it has to be ticked again.
+
+- **To close the day, all cash lines must be ticked.** UPI and bank lines can be left. They come back under "From earlier days" until they are ticked, and are in no total there. This starts with the first day closed this way.
+- **A cheque** is ticked each day while it is with us, and once more when it has gone to the bank and shows there. "It bounced" cancels the payment, so the party owes it again.
+- **Cross entries** are the direct payments to suppliers. They are on the UPI tab to be ticked, and in no total.
+- Ticks of a closed day are fixed.
 
 ## GST file (`src/server/gst.ts`)
 
