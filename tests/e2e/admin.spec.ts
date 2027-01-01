@@ -46,7 +46,9 @@ test("the super admin creates a shop, its owner signs in, forgets the password a
   await his.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(his.getByRole("link", { name: "Meena" })).toBeVisible();
 
-  // Switched off: out at once, and back when it is on again
+  // Switched off: out at once, and back when it is on again. From a quiet page: Reports may still ask for figures, and would go to sign-in by itself
+  await his.goto("/settings");
+  await expect(his.getByRole("button", { name: /Sign out/ })).toBeVisible();
   await page.getByRole("button", { name: "Switch off", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Switch off", exact: true }).click();
   await expect(page.getByRole("button", { name: "Switch on" })).toBeVisible();

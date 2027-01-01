@@ -116,6 +116,8 @@ test("every page fits the phone and is accessible", async ({ page }) => {
     const res = await p.goto(path);
     if (res?.status() !== 200) faults.push(`${path} status ${res?.status()}`);
     await expect(p.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    // The grey page fades in. Half faded, its text has too little contrast
+    await p.waitForFunction(() => !document.getAnimations().some((a) => a instanceof CSSAnimation && a.animationName === "bones-in" && a.playState !== "finished"));
     const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 0) faults.push(`${path} is ${over}px too wide`);
     const { violations } = await new AxeBuilder({ page: p }).analyze();
